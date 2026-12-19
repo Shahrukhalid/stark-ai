@@ -13,18 +13,18 @@
     "demo-gif": "next build && STARK_DEMO=1 playwright test -c playwright.docs.config.ts && node e2e/make-gif.mjs"
   },
   "dependencies": {
-    "lucide-react": "1.64.0",
-    "next": "16.4.5",
+    "lucide-react": "1.83.0",
+    "next": "16.4.6",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "@playwright/test": "1.64.1",
-    "@tailwindcss/postcss": "4.3.3",
-    "@types/node": "26.6.6",
-    "@types/react": "19.3.0",
+    "@playwright/test": "1.65.1",
+    "@tailwindcss/postcss": "4.3.5",
+    "@types/node": "26.6.11",
+    "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
-    "tailwindcss": "4.3.3",
+    "tailwindcss": "4.3.5",
     "tsx": "4.23.15",
     "typescript": "7.0.2"
   },
