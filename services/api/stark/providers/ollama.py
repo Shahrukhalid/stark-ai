@@ -16,13 +16,17 @@ class OllamaProvider(OpenAICompatProvider):
     def __init__(self, base_url: str, model: str = '', *, transport=None):
         url = urlsplit(base_url)
         try:
-            local = ipaddress.ip_address(url.hostname or '').is_loopback
+            ip = ipaddress.ip_address(url.hostname or '')
+            port = url.port or 11434
         except ValueError:
-            local = False
-        if url.scheme != 'http' or not local or url.username or url.password or url.path not in ('', '/') or url.query or url.fragment:
+            ip, port = None, 0
+        if (ip is None or not ip.is_loopback or url.scheme != 'http' or url.username or url.password
+                or url.path not in ('', '/') or url.query or url.fragment or not 0 < port < 65536):
             raise ValueError('Ollama must use a literal loopback HTTP address, e.g. http://127.0.0.1:11434')
         self._generation_slots = asyncio.Semaphore(2)
-        self.root = base_url.rstrip('/')
+        # Rebuilt from the checked parts only, so requests can never leave this machine.
+        host = f'[{ip}]' if ip.version == 6 else str(ip)
+        self.root = f'http://{host}:{int(port)}'
         self.default_model = model
         super().__init__('ollama', self.root + '/v1', transport=transport, timeout_s=180)
 

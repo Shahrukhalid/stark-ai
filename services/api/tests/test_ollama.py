@@ -75,3 +75,12 @@ async def test_native_tool_result_replay_and_empty_response_rejected():
         lambda r: httpx.Response(200, json={'capabilities':[], 'message':{'content':''}})))
     with pytest.raises(ProviderError, match='no text or tool calls'):
         await p.complete(ModelRequest('local','System',[]))
+
+
+def test_address_is_rebuilt_from_checked_parts():
+    assert OllamaProvider('http://127.0.0.1').root == 'http://127.0.0.1:11434'
+    assert OllamaProvider('http://127.0.0.1:11500/').root == 'http://127.0.0.1:11500'
+    assert OllamaProvider('http://[::1]:11434').root == 'http://[::1]:11434'
+    for bad in ('http://127.0.0.1:99999', 'http://localhost:11434', 'http://10.0.0.5:11434'):
+        with pytest.raises(ValueError):
+            OllamaProvider(bad)
