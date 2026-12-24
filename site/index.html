@@ -27,7 +27,7 @@
   "@type": "SoftwareApplication",
   "name": "STARK AI",
   "url": "https://shahrukhalid.github.io/stark-ai/",
-  "description": "Free, open-source, self-hosted AI social media manager. AI assistants Vision and Wanda and seven specialist agents draft, fact-check, red-team, schedule and publish social media posts on free OpenRouter models, with human approval for every post.",
+  "description": "Free, open-source, self-hosted AI social media manager. AI assistants Vision and Wanda and seven specialist agents draft, fact-check, red-team, schedule and publish social media posts on free OpenRouter models or a local Ollama model, with human approval for every post.",
   "applicationCategory": "BusinessApplication",
   "applicationSubCategory": "Social media management",
   "operatingSystem": "macOS, Linux, Windows (WSL)",
@@ -38,7 +38,7 @@
   "sameAs": ["https://github.com/Shahrukhalid/stark-ai"],
   "author": { "@type": "Person", "name": "Shahrukhalid", "url": "https://github.com/Shahrukhalid" },
   "image": "https://shahrukhalid.github.io/stark-ai/assets/social-preview.png",
-  "featureList": ["Vision and Wanda: AI assistants for social media and everyday help", "Voice in English and Urdu: hold to talk, each assistant answers in their own voice", "Seven specialist AI agents with separate roles", "Desktop apps for Mac and Windows", "Logins renewed automatically", "Encrypted logins on your computer", "Live view of the agents working in real time", "Drag-and-drop content calendar", "Engagement analytics with a best-time-to-post heatmap and CSV export", "Command palette", "Social listening for keywords, hashtags and competitors", "Repurpose links into posts, threads and video scripts", "Free AI images", "A/B hook tests", "Approve posts from your phone with Telegram", "Library of templates, hashtag groups and signatures", "Bulk CSV import", "Evergreen post recycling", "MCP server and webhooks for automation", "Autopilot: automatic research, SEO hashtags, writing, fact-checking and scheduling", "Free LLMs via OpenRouter with automatic failover", "Human approval for every post", "Real posting to Bluesky, Mastodon, Threads, Facebook, LinkedIn, Instagram, Pinterest, TikTok, YouTube, Telegram, Discord and Slack", "Policy checks for length, leaked keys, personal data and ad disclosure", "Content calendar with scheduled auto-publish", "Inbox triage and reply drafts"]
+  "featureList": ["Vision and Wanda: AI assistants for social media and everyday help", "Voice in English and Urdu: hold to talk, each assistant answers in their own voice", "Seven specialist AI agents with separate roles", "Desktop apps for Mac and Windows", "Logins renewed automatically", "Encrypted logins on your computer", "Live view of the agents working in real time", "Drag-and-drop content calendar", "Engagement analytics with a best-time-to-post heatmap and CSV export", "Command palette", "Social listening for keywords, hashtags and competitors", "Repurpose links into posts, threads and video scripts", "Free AI images", "A/B hook tests", "Approve posts from your phone with Telegram", "Library of templates, hashtag groups and signatures", "Bulk CSV import", "Evergreen post recycling", "MCP server and webhooks for automation", "Autopilot: automatic research, SEO hashtags, writing, fact-checking and scheduling", "Free LLMs via OpenRouter with automatic failover", "Local AI with Ollama, no cloud key needed", "Human approval for every post", "Real posting to Bluesky, Mastodon, Threads, Facebook, LinkedIn, Instagram, Pinterest, TikTok, YouTube, Telegram, Discord and Slack", "Policy checks for length, leaked keys, personal data and ad disclosure", "Content calendar with scheduled auto-publish", "Inbox triage and reply drafts"]
 }
 </script>
 <script type="application/ld+json">
@@ -46,7 +46,8 @@
   "@context": "https://schema.org",
   "@type": "FAQPage",
   "mainEntity": [
-    { "@type": "Question", "name": "Is STARK AI free?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. STARK AI is MIT licensed and runs on free OpenRouter models. It never calls a paid model unless you turn that on." } },
+    { "@type": "Question", "name": "Is STARK AI free?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. STARK AI is MIT licensed and runs on free OpenRouter models or a local Ollama model. It never calls a paid model unless you turn that on." } },
+    { "@type": "Question", "name": "Can it run without a cloud AI key?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Choose Ollama in the setup and the assistants use a model on your own computer. Cloud fallback is off unless you turn it on for an assistant. Posting, web research and voice still use the internet." } },
     { "@type": "Question", "name": "Which social networks does it support?", "acceptedAnswer": { "@type": "Answer", "text": "It posts for real to Bluesky, Mastodon, Threads, Facebook Pages, LinkedIn, Instagram, Pinterest, TikTok, YouTube, Telegram, Discord and Slack once you connect them, and writes ready-to-paste posts for X." } },
     { "@type": "Question", "name": "Can the AI post without me?", "acceptedAnswer": { "@type": "Answer", "text": "No. Every post needs your approval of the exact text. Scheduled posts go out automatically only if you approved that text for that time, and any edit cancels the approval." } },
     { "@type": "Question", "name": "Where are my social media logins stored?", "acceptedAnswer": { "@type": "Answer", "text": "Only on your computer. The desktop app encrypts them, with the key kept in the macOS Keychain or Windows Credential Manager. STARK AI runs locally and has no cloud service." } }
@@ -109,12 +110,12 @@ footer{padding-block:28px;color:var(--mute);font-size:14px;border-top:1px solid 
     <div class="hero">
       <span class="kicker">Free · open source · self-hosted</span>
       <h1>An AI social media team that <em>asks before it posts</em></h1>
-      <p class="lead">STARK AI is a free AI social media manager you run on your own computer. Talk to Vision and Wanda, two AI assistants, while seven specialist agents plan campaigns, write platform-native posts, triage mentions, research trends, stress-test content for backlash and schedule it, on free AI models. Nothing goes out until you approve the exact text.</p>
+      <p class="lead">STARK AI is a free AI social media manager you run on your own computer. Talk to Vision and Wanda, two AI assistants, while seven specialist agents plan campaigns, write platform-native posts, triage mentions, research trends, stress-test content for backlash and schedule it, on free cloud models or a local model. Nothing goes out until you approve the exact text.</p>
       <div class="cta">
         <a class="btn primary" href="https://github.com/Shahrukhalid/stark-ai#download">Download for Mac or Windows</a>
         <a class="btn" href="https://github.com/Shahrukhalid/stark-ai/blob/main/docs/USER_GUIDE.md">Read the user guide</a>
       </div>
-      <div class="chips"><span><b>✓</b> No subscription</span><span><b>✓</b> Free LLMs (OpenRouter)</span><span><b>✓</b> Posts to 12 platforms</span><span><b>✓</b> Your logins stay on your computer</span></div>
+      <div class="chips"><span><b>✓</b> No subscription</span><span><b>✓</b> Free LLMs (OpenRouter)</span><span><b>✓</b> Local AI (Ollama)</span><span><b>✓</b> Posts to 12 platforms</span><span><b>✓</b> Your logins stay on your computer</span></div>
     </div>
     <div class="demo"><img src="assets/demo.gif" width="960" height="600" alt="STARK AI dashboard: asking an AI agent to write a Bluesky post, then reviewing and publishing it" /></div>
 
@@ -132,6 +133,7 @@ footer{padding-block:28px;color:var(--mute);font-size:14px;border-top:1px solid 
         <div class="card"><h3>Calendar and analytics</h3><p>Drag posts onto a content calendar. See real likes, replies and views from your connected platforms, your best time to post, your top posts, and export it all as CSV.</p></div>
         <div class="card"><h3>Listen and repurpose</h3><p>Follow keywords, hashtags and competitors, get replies drafted for you, and turn one blog post or video into posts for every platform, with free AI images.</p></div>
         <div class="card"><h3>Approve from your phone</h3><p>Telegram messages with Approve and Publish buttons, a daily digest, and A/B hook tests that teach the team what works.</p></div>
+        <div class="card"><h3>Local AI if you want it</h3><p>Connect Ollama and the assistants use a model on your own computer, with no cloud key. Pick a model per assistant. Cloud fallback stays off unless you turn it on.</p></div>
         <div class="card"><h3>Private by design</h3><p>Runs on your machine with a local database. Logins are encrypted, renewed before they expire, and only ever sent to their own platform.</p></div>
       </div>
     </section>
@@ -167,7 +169,7 @@ footer{padding-block:28px;color:var(--mute);font-size:14px;border-top:1px solid 
 
     <section id="install">
       <h2>Install</h2>
-      <p><a href="https://github.com/Shahrukhalid/stark-ai/releases/latest/download/STARK-AI-macOS-AppleSilicon.dmg">Mac (Apple silicon)</a> · <a href="https://github.com/Shahrukhalid/stark-ai/releases/latest/download/STARK-AI-macOS-Intel.dmg">Mac (Intel)</a> · <a href="https://github.com/Shahrukhalid/stark-ai/releases/latest/download/STARK-AI-Windows-Setup.exe">Windows 10/11</a>: everything included, then paste a free <a href="https://openrouter.ai/keys">OpenRouter key</a>. Updating from version 1.11 or older? Download once; your data is kept.</p>
+      <p><a href="https://github.com/Shahrukhalid/stark-ai/releases/latest/download/STARK-AI-macOS-AppleSilicon.dmg">Mac (Apple silicon)</a> · <a href="https://github.com/Shahrukhalid/stark-ai/releases/latest/download/STARK-AI-macOS-Intel.dmg">Mac (Intel)</a> · <a href="https://github.com/Shahrukhalid/stark-ai/releases/latest/download/STARK-AI-Windows-Setup.exe">Windows 10/11</a>: everything included, then paste a free <a href="https://openrouter.ai/keys">OpenRouter key</a> or choose Ollama for a local model. Updating from version 1.11 or older? Download once; your data is kept.</p>
       <p style="color:var(--mute)">From source (Python 3.11+, Node.js 20+):</p>
 <pre>git clone https://github.com/Shahrukhalid/stark-ai.git &amp;&amp; cd stark-ai
 make setup   # then add OPENROUTER_API_KEY to .env
@@ -176,7 +178,8 @@ make dev     # open the dashboard it prints</pre>
 
     <section>
       <h2>Questions</h2>
-      <details><summary>Is STARK AI free?</summary><p>Yes. It is MIT licensed and runs on free OpenRouter models. It never calls a paid model unless you turn that on.</p></details>
+      <details><summary>Is STARK AI free?</summary><p>Yes. It is MIT licensed and runs on free OpenRouter models or a local Ollama model. It never calls a paid model unless you turn that on.</p></details>
+      <details><summary>Can it run without a cloud AI key?</summary><p>Yes. Choose Ollama in the setup and the assistants use a model on your own computer. Cloud fallback is off unless you turn it on for an assistant. Posting, web research and voice still use the internet.</p></details>
       <details><summary>Which social networks does it support?</summary><p>It posts for real to Bluesky, Mastodon, Threads, Facebook Pages, LinkedIn, Instagram, Pinterest, TikTok, YouTube, Telegram, Discord and Slack once you connect them, and writes ready-to-paste posts for X.</p></details>
       <details><summary>Can the AI post without me?</summary><p>No. Every post needs your approval of the exact text. Scheduled posts go out automatically only if you approved that text for that time.</p></details>
       <details><summary>Where are my logins stored?</summary><p>Only on your computer. The desktop app encrypts them, with the key kept in the macOS Keychain or Windows Credential Manager. There is no cloud service.</p></details>
