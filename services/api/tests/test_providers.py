@@ -8,7 +8,7 @@ import httpx
 import pytest
 
 from stark.core.model_router import ModelRouter, NoModelAvailable
-from stark.providers import ModelRequest, OpenAICompatProvider, OpenRouterProvider, ProviderError
+from stark.providers import ModelRequest, ModelResponse, OpenAICompatProvider, OpenRouterProvider, ProviderError
 from stark.providers.openai_compat import to_openai_messages
 from stark.providers.openrouter import (EXCLUDED, META_ROUTER, TIER_PREFERENCES, classify_failure,
                                         rank_free_tool_models)
@@ -282,3 +282,9 @@ async def test_emergency_stop_prevents_authorized_cloud_fallback(settings):
     with pytest.raises(asyncio.CancelledError):
         await k._call_model(agent, task, 'System', [], [])
     assert not cloud.requests
+
+
+def test_response_text_survives_a_text_block_without_text():
+    resp = ModelResponse(content=[{"type": "text"}, {"type": "text", "text": None}, {"type": "text", "text": "Hello"}],
+                         stop_reason="end_turn", input_tokens=1, output_tokens=1, model="m", provider="p")
+    assert resp.text == "Hello"
