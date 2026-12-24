@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/Shahrukhalid/stark-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/Shahrukhalid/stark-ai/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/Shahrukhalid/stark-ai?color=22d3ee)](https://github.com/Shahrukhalid/stark-ai/releases/latest) [![License: MIT](https://img.shields.io/badge/License-MIT-22d3ee.svg)](LICENSE) [![Website](https://img.shields.io/badge/website-stark--ai-22d3ee)](https://shahrukhalid.github.io/stark-ai/)
 
-Free, self-hosted AI social media manager. Talk to two assistants, Vision and Wanda, and a team of seven specialist agents that write, check, schedule and publish your posts. Nothing goes out without your approval. Runs on your computer with free AI models.
+Free, self-hosted AI social media manager. Talk to two assistants, Vision and Wanda, and a team of seven specialist agents that write, check, schedule and publish your posts. Nothing goes out without your approval. Runs on your computer with free cloud models or a local model in Ollama.
 
 ![STARK AI demo](docs/demo.gif)
 
@@ -15,7 +15,7 @@ Free, self-hosted AI social media manager. Talk to two assistants, Vision and Wa
 | Windows 10 / 11 | [STARK-AI-Windows-Setup.exe](https://github.com/Shahrukhalid/stark-ai/releases/latest/download/STARK-AI-Windows-Setup.exe) |
 
 1. Install and open STARK AI. No Python, Node.js or terminal needed.
-2. Paste a free AI key ([openrouter.ai/keys](https://openrouter.ai/keys)) and press **Test connection**.
+2. Paste a free AI key ([openrouter.ai/keys](https://openrouter.ai/keys)) and press **Test connection**. Or choose **Ollama** to use a model on your own computer, with no key ([how](docs/NEXONIC_LOCAL_AI.md)).
 3. Connect your accounts, press **Save and start**.
 
 First launch: Mac, right-click → **Open**. Windows, **More info → Run anyway** (installers are not signed yet).
@@ -43,7 +43,7 @@ Say "Vision, how did last week's posts do?" or "Hey Wanda, draft three posts abo
 | **D.U.M.-E.** | Publisher: queue, schedule, publish, crisis pause | The only agent that can publish |
 | **U** | Visuals: storyboards, scripts, captions, AI images, alt text | No fake photos or real people |
 
-Each agent has its own free model with automatic fallback, its own prompt, memory and tools.
+Each agent has its own free model with automatic fallback, its own prompt, memory and tools. You can also give any of them a local Ollama model.
 
 ## Features
 
@@ -125,6 +125,11 @@ Each agent has its own free model with automatic fallback, its own prompt, memor
 - **Live** view of the agents working, full task traces, memory and audit log.
 - **Desktop app**: logins and keys encrypted on your computer (key kept in the macOS Keychain or Windows Credential Manager), engine restarts on crash, one window at a time.
 
+### Local AI
+- **Ollama**: run the assistants on a model on your own computer. No cloud key needed. [Setup](docs/NEXONIC_LOCAL_AI.md)
+- **Models screen**: see installed models, choose one per assistant, and download new ones after you confirm the licence.
+- **Cloud fallback** is off. You can turn it on per assistant.
+
 ### Connect
 - **MCP server** for AI assistants and editors (cannot publish).
 - **Signed webhooks** for drafted, scheduled, published, failed, mention, approval and account-health events.
@@ -157,7 +162,7 @@ docker compose exec api cat /app/data/api-token  # paste this token into the das
 
 - Dashboard: http://localhost:3000 · API health: http://localhost:8000/api/health (both bound to localhost only).
 - The token is created on first start and kept in the `stark-data` volume, so it survives restarts. A `STARK_API_TOKEN` in `.env` takes precedence; `python scripts/setup.py` still creates a `.env` for you.
-- Add `OPENROUTER_API_KEY` to `.env` for the AI agents.
+- Add `OPENROUTER_API_KEY` to `.env` for the AI agents. Local Ollama models work with the desktop app or when running from source; a container cannot reach Ollama on your computer.
 - Data: SQLite in the `stark-data` volume, your files in `./sandbox`. Optional PostgreSQL: set `POSTGRES_PASSWORD` and `DATABASE_URL` in `.env`, then `docker compose --profile postgres up -d`.
 - Hardened mode (read-only filesystems, no extra privileges, resource limits): `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build`. It does not make STARK AI safe to expose to the internet on its own; put it behind TLS and your own access control first.
 - Status and logs: `docker compose ps`, `docker compose logs -f`. Stop with `docker compose down` (`down -v` also deletes your data).
@@ -186,7 +191,7 @@ Tests: `make test` (backend + frontend), `make e2e` (browser).
 
 ## Docs
 
-[User guide](docs/USER_GUIDE.md) · [Autopilot](docs/AUTOPILOT.md) · [Automations](docs/AUTOMATIONS.md) · [Architecture](docs/ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md)
+[User guide](docs/USER_GUIDE.md) · [Local AI](docs/NEXONIC_LOCAL_AI.md) · [Autopilot](docs/AUTOPILOT.md) · [Automations](docs/AUTOMATIONS.md) · [Architecture](docs/ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md)
 
 ## Disclaimer
 
