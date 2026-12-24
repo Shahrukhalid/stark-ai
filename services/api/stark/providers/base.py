@@ -40,13 +40,14 @@ class ModelResponse:
 
     @property
     def text(self) -> str:
-        return "\n".join(b["text"] for b in self.content if b.get("type") == "text").strip()
+        return "\n".join(b.get("text") or "" for b in self.content if b.get("type") == "text").strip()
 
     @property
     def tool_calls(self) -> list[dict[str, Any]]:
         return [b for b in self.content if b.get("type") == "tool_use"]
 
 
+# 409 (lock timeout) and 529 (overloaded) are sent by model providers for passing conditions, so a retry helps.
 RETRYABLE_STATUS = {408, 409, 429, 500, 502, 503, 504, 529}
 
 
