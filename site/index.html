@@ -30,7 +30,7 @@
   "description": "Free, open-source, self-hosted AI social media manager. AI assistants Vision and Wanda and seven specialist agents draft, fact-check, red-team, schedule and publish social media posts on free OpenRouter models or a local Ollama model, with human approval for every post.",
   "applicationCategory": "BusinessApplication",
   "applicationSubCategory": "Social media management",
-  "operatingSystem": "macOS, Linux, Windows (WSL)",
+  "operatingSystem": "macOS, Windows, Linux",
   "isAccessibleForFree": true,
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
   "license": "https://opensource.org/licenses/MIT",
@@ -38,7 +38,7 @@
   "sameAs": ["https://github.com/Shahrukhalid/stark-ai"],
   "author": { "@type": "Person", "name": "Shahrukhalid", "url": "https://github.com/Shahrukhalid" },
   "image": "https://shahrukhalid.github.io/stark-ai/assets/social-preview.png",
-  "featureList": ["Vision and Wanda: AI assistants for social media and everyday help", "Voice in English and Urdu: hold to talk, each assistant answers in their own voice", "Seven specialist AI agents with separate roles", "Desktop apps for Mac and Windows", "Logins renewed automatically", "Encrypted logins on your computer", "Live view of the agents working in real time", "Drag-and-drop content calendar", "Engagement analytics with a best-time-to-post heatmap and CSV export", "Command palette", "Social listening for keywords, hashtags and competitors", "Repurpose links into posts, threads and video scripts", "Free AI images", "A/B hook tests", "Approve posts from your phone with Telegram", "Library of templates, hashtag groups and signatures", "Bulk CSV import", "Evergreen post recycling", "MCP server and webhooks for automation", "Autopilot: automatic research, SEO hashtags, writing, fact-checking and scheduling", "Free LLMs via OpenRouter with automatic failover", "Local AI with Ollama, no cloud key needed", "Human approval for every post", "Real posting to Bluesky, Mastodon, Threads, Facebook, LinkedIn, Instagram, Pinterest, TikTok, YouTube, Telegram, Discord and Slack", "Policy checks for length, leaked keys, personal data and ad disclosure", "Content calendar with scheduled auto-publish", "Inbox triage and reply drafts"]
+  "featureList": ["Vision and Wanda: AI assistants for social media and everyday help", "Voice in English and Urdu: hold to talk, a voice and style per assistant, offline speech to text", "Video studio: trim, join, captions, platform sizes and Shorts packages on your computer", "Several brands with their own voice, memory and analytics", "One-click sign-in for Mastodon", "Seven specialist AI agents with separate roles", "Desktop apps for Mac and Windows", "Logins renewed automatically", "Encrypted logins on your computer", "Live view of the agents working in real time", "Drag-and-drop content calendar", "Engagement analytics with a best-time-to-post heatmap and CSV export", "Command palette", "Social listening for keywords, hashtags and competitors", "Repurpose links into posts, threads and video scripts", "Free AI images", "A/B hook tests", "Approve posts from your phone with Telegram", "Library of templates, hashtag groups and signatures", "Bulk CSV import", "Evergreen post recycling", "MCP server and webhooks for automation", "Autopilot: automatic research, SEO hashtags, writing, fact-checking and scheduling", "Free LLMs via OpenRouter with automatic failover", "Local AI with Ollama, no cloud key needed", "Human approval for every post", "Real posting to Bluesky, Mastodon, Threads, Facebook, LinkedIn, Instagram, Pinterest, TikTok, YouTube, Telegram, Discord and Slack", "Policy checks for length, leaked keys, personal data and ad disclosure", "Content calendar with scheduled auto-publish", "Inbox triage and reply drafts"]
 }
 </script>
 <script type="application/ld+json">
@@ -90,7 +90,7 @@ td:first-child{font-weight:700;color:var(--accent);white-space:nowrap}
 .tbl{overflow-x:auto}
 pre{background:#030a10;border:1px solid var(--line);border-radius:12px;padding:16px;overflow-x:auto;font:14px/1.5 var(--mono)}
 .shots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
-.shots img{width:100%;height:auto;border-radius:10px;border:1px solid var(--line);display:block}
+.shots img{width:100%;aspect-ratio:16/10;object-fit:cover;object-position:top;border-radius:10px;border:1px solid var(--line);display:block}
 details{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin-bottom:10px}
 summary{cursor:pointer;font-weight:600}
 details p{color:var(--mute);margin:10px 0 0}
@@ -101,7 +101,7 @@ footer{padding-block:28px;color:var(--mute);font-size:14px;border-top:1px solid 
 <body>
 <div class="wrap">
   <header>
-    <a class="logo" href="./">STARK<span> OS</span></a>
+    <a class="logo" href="./">STARK<span> AI</span></a>
     <span class="sp"></span>
     <a class="btn" href="https://github.com/Shahrukhalid/stark-ai">★ Star on GitHub</a>
   </header>
@@ -125,13 +125,15 @@ footer{padding-block:28px;color:var(--mute);font-size:14px;border-top:1px solid 
         <div class="card"><h3>Free, not a subscription</h3><p>A self-hosted alternative to paid social media schedulers and AI writing tools. It runs on free OpenRouter models with automatic failover.</p></div>
         <div class="card"><h3>Autopilot</h3><p>Set a campaign once. It finds fresh stories, picks SEO keywords and hashtags, writes and fact-checks a post per platform and schedules it. Approve the batch in one click, or let posts go out unless you cancel.</p></div>
         <div class="card"><h3>You stay in control</h3><p>Every post is approved by you, or by a trust level you chose. Sensitive news always waits for you, any edit cancels an approval, and campaigns pause themselves if something looks wrong.</p></div>
-        <div class="card"><h3>Vision and Wanda</h3><p>Two assistants you talk to by name, by text or voice in English or Urdu. Vision handles strategy and analytics, Wanda writes posts and campaigns, and both help with everyday questions too.</p></div>
+        <div class="card"><h3>Vision and Wanda</h3><p>Two assistants you talk to by name, by text or voice in English or Urdu, each in a voice and style you pick. Vision handles strategy and analytics, Wanda writes posts and campaigns, and both help with everyday questions too.</p></div>
         <div class="card"><h3>A team, not one chatbot</h3><p>Seven specialist agents with separate jobs check each other's work, including a red-team agent that asks "how could this backfire?".</p></div>
         <div class="card"><h3>Rules in code</h3><p>Every draft is checked for length limits, leaked passwords and keys, personal data, missing #ad disclosure and giveaway rules.</p></div>
         <div class="card"><h3>Real posting</h3><p>Publishes to Bluesky, Mastodon, Threads, Facebook Pages, LinkedIn, Instagram, Pinterest, TikTok, YouTube, Telegram, Discord and Slack. For X it writes ready-to-paste posts.</p></div>
         <div class="card"><h3>Watch the AI work</h3><p>A live view shows every agent thinking, calling tools and handing work to a teammate on an animated agent network, as it happens.</p></div>
         <div class="card"><h3>Calendar and analytics</h3><p>Drag posts onto a content calendar. See real likes, replies and views from your connected platforms, your best time to post, your top posts, and export it all as CSV.</p></div>
         <div class="card"><h3>Listen and repurpose</h3><p>Follow keywords, hashtags and competitors, get replies drafted for you, and turn one blog post or video into posts for every platform, with free AI images.</p></div>
+        <div class="card"><h3>Video studio included</h3><p>Trim, join, caption and resize clips on your own computer. Speech to text works offline, and a long video becomes ready-made Shorts with titles and hashtags.</p></div>
+        <div class="card"><h3>Several brands, kept apart</h3><p>Each brand has its own voice, audience, blocked words, queue, memory and numbers. Switch in the header.</p></div>
         <div class="card"><h3>Approve from your phone</h3><p>Telegram messages with Approve and Publish buttons, a daily digest, and A/B hook tests that teach the team what works.</p></div>
         <div class="card"><h3>Local AI if you want it</h3><p>Connect Ollama and the assistants use a model on your own computer, with no cloud key. Pick a model per assistant. Cloud fallback stays off unless you turn it on.</p></div>
         <div class="card"><h3>Private by design</h3><p>Runs on your machine with a local database. Logins are encrypted, renewed before they expire, and only ever sent to their own platform.</p></div>
@@ -160,10 +162,14 @@ footer{padding-block:28px;color:var(--mute);font-size:14px;border-top:1px solid 
     <section>
       <h2>See it in action</h2>
       <div class="shots">
-        <img src="assets/content.png" width="1440" height="900" loading="lazy" alt="Content queue with drafts, schedule and connected accounts" />
-        <img src="assets/approval.png" width="1440" height="900" loading="lazy" alt="Approval card showing the exact text before publishing" />
-        <img src="assets/command.png" width="1440" height="900" loading="lazy" alt="Command view: asking an AI agent to write posts" />
-        <img src="assets/models.png" width="1440" height="900" loading="lazy" alt="Free AI models panel with live status and remaining requests" />
+        <img src="assets/content.png" loading="lazy" alt="Content queue with drafts, schedule and connected accounts" />
+        <img src="assets/approval.png" loading="lazy" alt="Approval card showing the exact text before publishing" />
+        <img src="assets/command.png" loading="lazy" alt="Command view: asking an AI agent to write posts" />
+        <img src="assets/live.png" loading="lazy" alt="Live view: the agent network while the team works" />
+        <img src="assets/calendar.png" loading="lazy" alt="Drag-and-drop content calendar with a posting plan" />
+        <img src="assets/video.png" loading="lazy" alt="Video studio with cut, sizes and animated captions" />
+        <img src="assets/local-ai.png" loading="lazy" alt="Choosing a local Ollama model for an agent" />
+        <img src="assets/voice.png" loading="lazy" alt="Voice settings with a voice and speaking style per agent" />
       </div>
     </section>
 

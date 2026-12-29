@@ -57,7 +57,12 @@ test("README demo video", async ({ browser }) => {
 
   await page.getByRole("button", { name: "Live", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Live agent activity" })).toBeVisible();
-  await pause(2800);
+  await pause(600);
+  // a whole-team review, so the network has something to show
+  await page.evaluate(async (token) => {
+    await fetch("http://127.0.0.1:8200/api/chat", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify({ message: "JARVIS, ask the whole team to review our launch week plan" }) });
+  }, TOKEN);
+  await pause(4500);
 
   await page.getByRole("button", { name: "Calendar", exact: true }).click();
   await expect(page.getByText("Drag a scheduled post", { exact: false })).toBeVisible();
@@ -65,7 +70,13 @@ test("README demo video", async ({ browser }) => {
 
   await page.getByRole("button", { name: "Agents", exact: true }).click();
   await expect(page.getByRole("heading", { name: "ULTRON", exact: true })).toBeVisible();
-  await pause(2500);
+  await pause(2000);
+
+  // the full-screen assistant
+  await page.getByRole("button", { name: "Command", exact: true }).click();
+  await page.locator("main").getByRole("button", { name: "WANDA" }).first().click();
+  await page.keyboard.press("Control+Shift+Space");
+  await pause(2600);
 
   await cdp.send("Page.stopScreencast");
   await ctx.close();

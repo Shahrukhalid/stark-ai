@@ -84,6 +84,7 @@ export function Shell({ onSignOut }: { onSignOut: () => void }) {
   const fx = useFx();
   const setView = useCallback((v: View) => {
     setViewRaw(v);
+    window.scrollTo(0, 0); // a new view starts at its top, not where the last one was scrolled to
     setPrefill(""); // a suggested message is offered once, not every time Command opens
     setBoot((b) => b + 1);
   }, []);

@@ -183,7 +183,7 @@ export function VoiceSettings() {
         </div>
       ) : (
         <p className="text-sm text-[var(--color-mute)]">
-          Set <code className="font-mono">GEMINI_API_KEY</code> (and optionally <code className="font-mono">STARK_VOICE_LANGUAGE=ur</code>) in .env and restart the API.
+          {st?.engine === "gemini" ? "To change the language, set" : <>Set <code className="font-mono">GEMINI_API_KEY</code> (and optionally</>} <code className="font-mono">STARK_VOICE_LANGUAGE=ur</code>{st?.engine === "gemini" ? "" : ")"} in .env and restart the API.
         </p>
       )}
       <div className="mt-4 rounded-xl border border-[var(--color-line)] bg-white/[0.02] p-3">
@@ -223,14 +223,14 @@ export function VoiceSettings() {
               return (
                 <div key={a.id} className="flex flex-wrap items-center gap-2 text-sm">
                   <AgentGlyph icon={a.icon} color={a.color} size={16} />
-                  <span className="w-24 truncate" style={{ color: a.color }}>{a.name}</span>
-                  <select className="input min-w-0 flex-1" aria-label={`${a.name} voice`} value={pick.voice}
+                  <span className="w-20 truncate" style={{ color: a.color }}>{a.name}</span>
+                  <select className="input min-w-0 flex-1 !px-2.5 text-xs" aria-label={`${a.name} voice`} value={pick.voice}
                     onChange={(e) => choose(a.id, e.target.value === pick.default ? "" : e.target.value, pick.style)}>
                     {choices.voices.map((v) => (
                       <option key={v.name} value={v.name}>{v.name} · {v.character}{v.name === pick.default ? " (default)" : ""}</option>
                     ))}
                   </select>
-                  <select className="input w-36" aria-label={`${a.name} speaking style`} value={pick.style}
+                  <select className="input !w-[8.75rem] !px-2.5 text-xs" aria-label={`${a.name} speaking style`} value={pick.style}
                     onChange={(e) => choose(a.id, pick.voice === pick.default ? "" : pick.voice, e.target.value)}>
                     {["", ...choices.styles].map((s) => (
                       <option key={s} value={s}>{STYLE_LABEL[s] ?? s}</option>

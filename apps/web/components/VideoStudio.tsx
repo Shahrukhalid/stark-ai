@@ -15,7 +15,7 @@ type Home = { ffmpeg: FF; files: VFile[]; jobs: Job[]; presets: Record<string, {
 type Seg = { start: number; end: number; text: string };
 type Transcript = { file: string; segments: Seg[]; clips: Seg[]; text: string };
 
-const mb = (n: number) => `${(n / 1048576).toFixed(1)} MB`;
+const mb = (n: number) => (n < 104858 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(1)} MB`);
 const t = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
 const KIND: Record<string, string> = { export: "Export", merge: "Join", transcribe: "Transcribe", model: "Speech model", package: "Shorts package" };
 const PKG_PLATFORMS = ["tiktok", "instagram", "youtube", "x", "threads", "bluesky", "linkedin", "facebook"];

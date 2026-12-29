@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { AvatarState } from "@/lib/particles";
 import type { Agent } from "@/lib/types";
+import { speakable } from "@/lib/voice";
 import { ParticlePresence } from "./ParticlePresence";
 
 /** Full-screen assistant: the presence, a live waveform, the latest reply and a big talk button. */
@@ -26,6 +27,7 @@ export function AssistantFocus({
   const lv = useRef(level);
   lv.current = level;
   const color = agent?.color || "#22d3ee";
+  const plain = speakable(reply); // no ** or # signs on the big screen
 
   useEffect(() => {
     const id = setInterval(() => setBars((b) => [...b.slice(1), lv.current]), 60);
@@ -75,7 +77,7 @@ export function AssistantFocus({
         ))}
       </div>
       <p dir="auto" className="min-h-[3rem] max-w-2xl text-center text-lg leading-relaxed text-white/90">
-        {partial || (reply.length > 320 ? `${reply.slice(0, 320)}…` : reply) || `Hold the button or Space and talk to ${agent?.name || "me"}.`}
+        {partial || (plain.length > 320 ? `${plain.slice(0, 320)}…` : plain) || `Hold the button or Space and talk to ${agent?.name || "me"}.`}
       </p>
       {approvals > 0 && (
         <button type="button" className="btn" onClick={onClose}>

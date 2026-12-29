@@ -1,6 +1,6 @@
 # STARK AI user guide
 
-STARK AI is a team of seven AI agents that runs your social media from your own computer. They write posts, check them against platform rules, research facts, reply to people and schedule everything. **You stay in charge:** nothing is posted unless you click Publish, or approved that exact text for a time.
+STARK AI is a team of AI agents, two assistants (Vision and Wanda) and seven specialists, that runs your social media from your own computer. They write posts, check them against platform rules, research facts, reply to people and schedule everything. **You stay in charge:** nothing is posted unless you click Publish, or approved that exact text for a time.
 
 ## The daily flow
 
@@ -25,7 +25,7 @@ Open **Content → Your accounts → Connect**. Logins are stored only on your c
 | Platform | How | What you need |
 |---|---|---|
 | **Bluesky** | Real posting, replies, threads, mentions, stats | Your handle + an **app password**: bsky.app → Settings → Privacy and security → App passwords → Add. Never use your main password (STARK AI refuses it). |
-| **Mastodon** | Real posting, replies, threads, mentions, stats | Your server address (e.g. `https://mastodon.social`) + an access token: Preferences → Development → New application (scopes `read` and `write:statuses`). |
+| **Mastodon** | Real posting, replies, threads, mentions, stats | Your server address (e.g. `https://mastodon.social`), then **Sign in with Mastodon**: your browser opens, you allow it, done. An access token also works: Preferences → Development → New application (scopes `read`, `write:statuses`, `write:media`). |
 | **Facebook Page** | Real posting (text, image; thread parts become comments), stats | Your own Meta developer app (no review needed for Pages you manage) and a Page access token with `pages_manage_posts` + `pages_read_engagement`, plus the Page ID. |
 | **LinkedIn** (your profile) | Real posting (text, image) | A LinkedIn developer app with the free **Share on LinkedIn** and **Sign In with LinkedIn using OpenID Connect** products; a token with `openid profile w_member_social`. Tokens expire after 60 days. Company Pages need LinkedIn's reviewed API. |
 | **Threads** | Real posting (text) | A Threads access token with `threads_content_publish` and your Threads user ID. |
@@ -40,7 +40,7 @@ To disconnect, click **Disconnect** (you can also revoke the app password or tok
 
 ## Automation: what runs on its own
 
-- **Approved scheduled posts** go out at their time, automatically, while STARK AI is running (`make dev`, or `scripts\dev.ps1` on Windows). If you, or an agent, edit a post after approving it, it won't go out until you approve the new text.
+- **Approved scheduled posts** go out at their time, automatically, while STARK AI is running (the desktop app, or `make dev` / `scripts\dev.ps1` from source). If you, or an agent, edit a post after approving it, it won't go out until you approve the new text.
 - If STARK AI was switched off and a post is more than 6 hours late, it is **not** posted late; it asks you again.
 - **E-STOP** (top right) stops everything and pauses the whole queue until you press **Resume** in Content.
 - Agents never publish on their own. D.U.M.-E. can publish from chat, but every time you see an approval card with the exact text.

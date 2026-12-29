@@ -99,7 +99,7 @@ export function BrandsView() {
                 <span className="hud-label text-[var(--color-mute)]">Name</span>
                 <input className="input mt-1 w-full" value={form.name} onChange={set("name")} required maxLength={80} />
               </label>
-              <label>
+              <label className="flex flex-col">
                 <span className="hud-label text-[var(--color-mute)]">Colour</span>
                 <input className="input mt-1 h-[38px] w-16 p-1" type="color" value={form.color} onChange={set("color")} />
               </label>

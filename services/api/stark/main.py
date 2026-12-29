@@ -1384,11 +1384,13 @@ def create_app(settings: Settings | None = None, providers: dict[str, ModelProvi
     # ---------------------------------------------------------- video studio (local FFmpeg, whisper.cpp)
     @app.get("/api/video", dependencies=[api])
     async def video_home(k: Kernel = Depends(kernel)):
+        ffmpeg = await asyncio.to_thread(video.status)
+        jobs = k.video.list_jobs()  # before the files: a job shown as done always has its file in the list
         try:
             files = video.list_files(settings)
         except video.VideoError:
             files = []
-        return {"ffmpeg": await asyncio.to_thread(video.status), "files": files, "jobs": k.video.list_jobs(),
+        return {"ffmpeg": ffmpeg, "files": files, "jobs": jobs,
                 "presets": {pid: {"label": p["label"], "size": p["size"], "max_s": p["max_s"]}
                             for pid, p in video.PRESETS.items()}, "formats": list(video.FORMATS),
                 "models": video.models_status(settings)}
