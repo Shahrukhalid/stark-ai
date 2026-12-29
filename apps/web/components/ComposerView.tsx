@@ -55,12 +55,12 @@ export function ComposerView({ talkTo }: { talkTo: (agentId: string, text?: stri
     setThread([]);
   };
 
-  async function save(): Promise<ContentItem | null> {
+  async function save(quiet = false): Promise<ContentItem | null> {
     setBusy(true);
     try {
       let item = await client.post<ContentItem>("/api/social/drafts", { platform, text, thread: thread.filter((t) => t.trim()), category, reply_control: platform === "bluesky" ? reply : null });
       if (utm && /https?:\/\//.test(text)) item = await client.post<ContentItem>(`/api/social/items/${item.id}/utm`);
-      notify(item.check.verdict === "fail" ? "warn" : "success", item.check.verdict === "fail" ? "Saved, but the policy check failed: fix it in Content." : "Draft saved in Content.");
+      if (!quiet) notify(item.check.verdict === "fail" ? "warn" : "success", item.check.verdict === "fail" ? "Saved, but the policy check failed: fix it in Content." : "Draft saved in Content.");
       return item;
     } catch (e: any) {
       notify("error", e.message);
@@ -73,16 +73,21 @@ export function ComposerView({ talkTo }: { talkTo: (agentId: string, text?: stri
   async function addToQueue() {
     const when = nextPlanSlot(plan?.slots ?? [], queue.filter((q) => q.scheduled_for).map((q) => new Date(q.scheduled_for!)));
     if (!when) return notify("warn", "No free time slot in the next 4 weeks. Add slots in Calendar → Posting plan.");
-    const item = await save();
-    if (!item || item.check.verdict === "fail") return;
+    const item = await save(true);
+    if (!item) return;
+    if (item.check.verdict === "fail") {
+      // Keep the text here to fix it, and don't leave a broken copy behind in Content.
+      await client.post(`/api/social/items/${item.id}/discard`).catch(() => {});
+      return notify("warn", `Not queued. ${item.check.issues.filter((i) => i.level === "fail").map((i) => i.message).join(" ")}`);
+    }
     try {
       await client.post(`/api/social/items/${item.id}/schedule`, { fingerprint: item.fingerprint, when: when.toISOString(), auto: false });
       setQueue((q) => [...q, { ...item, scheduled_for: when.toISOString(), status: "scheduled" }]);
       notify("success", `Queued for ${when.toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}. Approve it in Content to let it go out on its own.`);
-      reset();
     } catch (e: any) {
-      notify("error", e.message);
+      notify("error", `Saved as a draft in Content, but not queued: ${e.message}`);
     }
+    reset(); // the post is saved either way: pressing the button again must not create a second one
   }
 
   return (
@@ -103,10 +108,10 @@ export function ComposerView({ talkTo }: { talkTo: (agentId: string, text?: stri
               </button>
             ))}
           </div>
-          <textarea className="input min-h-[150px]" aria-label="Post text" placeholder="What do you want to say?" value={text} onChange={(e) => setText(e.target.value)} />
+          <textarea className="input min-h-[150px]" dir="auto" aria-label="Post text" placeholder="What do you want to say?" value={text} onChange={(e) => setText(e.target.value)} />
           {thread.map((t, i) => (
             <div key={i} className="flex gap-2">
-              <textarea className="input min-h-[80px]" aria-label={`Thread part ${i + 2}`} value={t} onChange={(e) => setThread((th) => th.map((x, j) => (j === i ? e.target.value : x)))} />
+              <textarea className="input min-h-[80px]" dir="auto" aria-label={`Thread part ${i + 2}`} value={t} onChange={(e) => setThread((th) => th.map((x, j) => (j === i ? e.target.value : x)))} />
               <button className="text-[var(--color-mute)] hover:text-red-300" onClick={() => setThread((th) => th.filter((_, j) => j !== i))} aria-label={`Remove part ${i + 2}`}>
                 <Trash2 size={14} />
               </button>

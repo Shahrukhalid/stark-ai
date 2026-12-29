@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { AvatarState } from "@/lib/particles";
 import type { Agent } from "@/lib/types";
+import { speakable } from "@/lib/voice";
 import { ParticlePresence } from "./ParticlePresence";
 
 /** Full-screen assistant: the presence, a live waveform, the latest reply and a big talk button. */
@@ -26,6 +27,7 @@ export function AssistantFocus({
   const lv = useRef(level);
   lv.current = level;
   const color = agent?.color || "#22d3ee";
+  const plain = speakable(reply); // no ** or # signs on the big screen
 
   useEffect(() => {
     const id = setInterval(() => setBars((b) => [...b.slice(1), lv.current]), 60);
@@ -35,9 +37,9 @@ export function AssistantFocus({
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
-      if (e.code === "Space" && !e.repeat && !typing(e.target)) {
-        e.preventDefault();
-        onTalkStart();
+      if (e.code === "Space" && !typing(e.target)) {
+        e.preventDefault(); // also for the repeats while it is held, which would scroll the page
+        if (!e.repeat && !e.ctrlKey && !e.metaKey) onTalkStart();
       }
     };
     const up = (e: KeyboardEvent) => {
@@ -54,10 +56,17 @@ export function AssistantFocus({
     };
   }, [onClose, onTalkStart, onTalkStop]);
 
+  const dialog = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    dialog.current?.focus();
+    return () => opener?.focus?.();
+  }, []);
+
   if (typeof document === "undefined") return null;
   // A portal keeps the overlay full screen even inside panels that create their own stacking context.
   return createPortal(
-    <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 overflow-y-auto bg-[#05080d]/95 p-6 backdrop-blur" role="dialog" aria-modal="true" aria-label={`${agent?.name || "Assistant"} full screen`}>
+    <div ref={dialog} tabIndex={-1} className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 overflow-y-auto bg-[#05080d]/95 p-6 outline-none backdrop-blur" role="dialog" aria-modal="true" aria-label={`${agent?.name || "Assistant"} full screen`}>
       <button type="button" className="btn absolute right-4 top-4" onClick={onClose} title="Exit full screen (Esc)">
         <Minimize2 size={14} /> Exit
       </button>
@@ -68,7 +77,7 @@ export function AssistantFocus({
         ))}
       </div>
       <p dir="auto" className="min-h-[3rem] max-w-2xl text-center text-lg leading-relaxed text-white/90">
-        {partial || (reply.length > 320 ? `${reply.slice(0, 320)}…` : reply) || `Hold the button or Space and talk to ${agent?.name || "me"}.`}
+        {partial || (plain.length > 320 ? `${plain.slice(0, 320)}…` : plain) || `Hold the button or Space and talk to ${agent?.name || "me"}.`}
       </p>
       {approvals > 0 && (
         <button type="button" className="btn" onClick={onClose}>

@@ -3,7 +3,7 @@
 import { Bolt, CalendarClock, CheckCircle2, Copy, FlaskConical, History, Pencil, Play, Plus, Puzzle, RotateCcw, Trash2, Webhook, XCircle, Zap } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useStark } from "@/lib/store";
-import { Empty, timeAgo } from "./ui";
+import { DeleteButton, Empty, timeAgo } from "./ui";
 
 type Trigger = { type: "event" | "schedule" | "webhook"; event?: string; every?: "day" | "week"; weekday?: number; time?: string };
 type Cond = { field: string; op: string; value: string };
@@ -47,7 +47,7 @@ function TriggerIcon({ t }: { t: Trigger }) {
 
 /** Automations: "when this happens, do that" recipes, built in and approval-safe. */
 export function AutomationsView() {
-  const { client, notify } = useStark();
+  const { client, notify, eventSeq } = useStark();
   const [tab, setTab] = useState<"mine" | "gallery" | "history" | "connect">("mine");
   const [list, setList] = useState<Automation[]>([]);
   const [health, setHealth] = useState<Health | null>(null);
@@ -58,11 +58,11 @@ export function AutomationsView() {
   const [testing, setTesting] = useState<{ id: string; sample: string; out?: any } | null>(null);
 
   const load = useCallback(() => {
-    client.get<Meta & { automations: Automation[] }>("/api/automations").then((r) => { setList(r.automations); setMeta(r); setHealth((r as any).health || null); }).catch(() => {});
+    client.get<Meta & { automations: Automation[] }>("/api/automations").then((r) => { setList(r.automations); setMeta(r); setHealth((r as any).health || null); }).catch((e) => notify("error", e.message));
     client.get<{ recipes: Recipe[] }>("/api/automations/recipes").then((r) => setRecipes(r.recipes)).catch(() => {});
     client.get<{ runs: Run[] }>("/api/automations/runs?limit=60").then((r) => setRuns(r.runs)).catch(() => {});
-  }, [client]);
-  useEffect(load, [load]);
+  }, [client, notify]);
+  useEffect(load, [load, eventSeq.automation]); // runs appear as they happen
 
   const body = (a: ReturnType<typeof blank>) => ({ name: a.name, enabled: a.enabled, recipe: a.recipe, trigger: a.trigger, conditions: a.conditions, actions: a.actions });
 
@@ -148,7 +148,7 @@ export function AutomationsView() {
         </p>
         <div className="mt-3 flex flex-wrap gap-3 text-xs">
           <span className="rounded-full border border-cyan-400/25 bg-cyan-400/5 px-2.5 py-0.5 text-cyan-200">{list.filter((a) => a.enabled).length} on</span>
-          <span className="rounded-full border border-cyan-400/25 bg-cyan-400/5 px-2.5 py-0.5 text-cyan-200">{runs.filter((r) => Date.now() - new Date(r.at).getTime() < 86400000).length} runs today</span>
+          <span className="rounded-full border border-cyan-400/25 bg-cyan-400/5 px-2.5 py-0.5 text-cyan-200">{runs.filter((r) => Date.now() - new Date(r.at).getTime() < 86400000).length} runs in 24 h</span>
           <span className="rounded-full border border-cyan-400/25 bg-cyan-400/5 px-2.5 py-0.5 text-cyan-200">{runs.filter((r) => !r.ok).length} with errors</span>
           {health?.success_rate != null && (
             <span className={`rounded-full border px-2.5 py-0.5 ${health.success_rate < 0.9 ? "border-amber-400/40 text-amber-200" : "border-emerald-400/30 text-emerald-200"}`}>
@@ -214,7 +214,7 @@ export function AutomationsView() {
                     <div className="mt-2 flex flex-wrap gap-2">
                       <button className="btn" onClick={() => { setEdit({ ...a }); setTesting(null); }}><Pencil size={12} /> Edit</button>
                       <button className="btn" onClick={() => { setTesting({ id: a.id, sample: sampleFor(a) }); setEdit(null); }}><FlaskConical size={12} /> Test</button>
-                      <button className="btn" onClick={() => client.del(`/api/automations/${a.id}`).then(() => { setTesting(null); setEdit(null); load(); })} aria-label={`Delete ${a.name}`}><Trash2 size={12} /> Delete</button>
+                      <DeleteButton className="btn" size={12} label={`Delete ${a.name}`} onDelete={() => client.del(`/api/automations/${a.id}`).then(() => { setTesting(null); setEdit(null); load(); }).catch((e) => notify("error", e.message))}>Delete</DeleteButton>
                     </div>
                   </li>
                 ))}

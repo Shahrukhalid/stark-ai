@@ -6,9 +6,9 @@ import type { AuditEntry } from "@/lib/types";
 import { Section } from "./ui";
 
 export function ActivityView({ openTask }: { openTask: (id: string) => void }) {
-  const { client, events } = useStark();
+  const { client, events, eventSeq } = useStark();
   const [audit, setAudit] = useState<AuditEntry[]>([]);
-  const auditEvents = events.filter((e) => e.type === "audit").length;
+  const auditEvents = eventSeq.audit ?? 0;
 
   useEffect(() => {
     client.get<AuditEntry[]>("/api/audit?limit=300").then(setAudit).catch(() => {});
@@ -51,8 +51,8 @@ export function ActivityView({ openTask }: { openTask: (id: string) => void }) {
       </Section>
       <Section title="Live event stream">
         <ol className="max-h-[78vh] space-y-1 overflow-auto font-mono text-[11px]">
-          {[...events].reverse().slice(0, 200).map((e, i) => (
-            <li key={i} className="border-b border-[var(--color-line)] pb-1">
+          {[...events].reverse().slice(0, 200).map((e) => (
+            <li key={e.seq} className="border-b border-[var(--color-line)] pb-1">
               <span className="text-[var(--color-mute)]">{new Date(e.ts).toLocaleTimeString()}</span> <span className="text-cyan-300">{e.type}</span>{" "}
               <span className="text-[var(--color-ink)]/70">{(e.data.agent_id || e.data.actor || e.data.sender || "") + " " + (e.data.tool || e.data.action || e.data.status || e.data.type || "")}</span>
             </li>

@@ -2,7 +2,7 @@
 
 import { ChevronLeft, ChevronRight, Images, Save, Send } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { slides } from "@/lib/cards";
+import { allSlides, isRtl, MAX_SLIDES } from "@/lib/cards";
 import { useStark } from "@/lib/store";
 import { Section } from "./ui";
 
@@ -63,16 +63,20 @@ function draw(canvas: HTMLCanvasElement, text: string, brand: string, theme: key
   for (; fontSize >= 34; fontSize -= 4) {
     ctx.font = `600 ${fontSize}px ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif`;
     lines = wrap(ctx, text || "Your words here", maxW);
-    if (lines.length * fontSize * 1.3 < H - 420) break;
+    if (lines.length * fontSize * (isRtl(text) ? 1.6 : 1.3) < H - 420) break;
   }
-  const lh = fontSize * 1.3;
+  const rtl = isRtl(text); // Urdu, Arabic: right-aligned, and Nastaliq needs taller lines
+  const lh = fontSize * (rtl ? 1.6 : 1.3);
   let y = (H - lines.length * lh) / 2 + fontSize * 0.8;
   ctx.fillStyle = t.fg;
-  ctx.textAlign = "left";
+  ctx.direction = rtl ? "rtl" : "ltr";
+  ctx.textAlign = rtl ? "right" : "left";
   for (const line of lines) {
-    ctx.fillText(line, 110, y);
+    ctx.fillText(line, rtl ? W - 110 : 110, y);
     y += lh;
   }
+  ctx.direction = "ltr";
+  ctx.textAlign = "left";
   ctx.fillStyle = t.accent;
   ctx.fillRect(110, H - 190, 90, 6);
   ctx.font = `600 34px ui-sans-serif, system-ui, sans-serif`;
@@ -97,7 +101,10 @@ export function CardMaker({ talkTo }: { talkTo: (agentId: string, text?: string)
   const [page, setPage] = useState(0);
   const [saved, setSaved] = useState<string[]>([]);
   const ref = useRef<HTMLCanvasElement>(null);
-  const pages = useMemo(() => (slides(text).length ? slides(text) : [""]), [text]);
+  const [busy, setBusy] = useState(false);
+  const all = useMemo(() => allSlides(text), [text]);
+  const pages = useMemo(() => (all.length ? all.slice(0, MAX_SLIDES) : [""]), [all]);
+  useEffect(() => setSaved([]), [pages, brand, theme, size]); // saved files no longer show what is on screen
 
   useEffect(() => {
     if (page >= pages.length) setPage(0);
@@ -107,6 +114,7 @@ export function CardMaker({ talkTo }: { talkTo: (agentId: string, text?: string)
   async function saveAll() {
     const off = document.createElement("canvas");
     const files: string[] = [];
+    setBusy(true);
     try {
       for (let i = 0; i < pages.length; i++) {
         draw(off, pages[i], brand, theme, size, i, pages.length);
@@ -118,6 +126,8 @@ export function CardMaker({ talkTo }: { talkTo: (agentId: string, text?: string)
       notify("success", `${files.length} image(s) saved to Media.`);
     } catch (e: any) {
       notify("error", e.message);
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -125,7 +135,7 @@ export function CardMaker({ talkTo }: { talkTo: (agentId: string, text?: string)
     <Section title="Quote cards & carousels" right={<Images size={15} className="text-amber-300" />}>
       <div className="grid gap-3 lg:grid-cols-[1fr_260px]">
         <div className="space-y-2">
-          <textarea className="input min-h-[110px]" aria-label="Card text" placeholder={"A quote, a tip or a short story.\n\nA blank line starts a new carousel slide."} value={text} onChange={(e) => setText(e.target.value)} />
+          <textarea className="input min-h-[110px]" dir="auto" aria-label="Card text" placeholder={"A quote, a tip or a short story.\n\nA blank line starts a new carousel slide."} value={text} onChange={(e) => setText(e.target.value)} />
           <div className="flex flex-wrap gap-2">
             <input className="input !w-40 !py-1 text-xs" aria-label="Brand line" value={brand} onChange={(e) => setBrand(e.target.value)} />
             <select className="input !w-auto !py-1 text-xs" aria-label="Card theme" value={theme} onChange={(e) => setTheme(e.target.value as keyof typeof THEMES)}>
@@ -142,8 +152,8 @@ export function CardMaker({ talkTo }: { talkTo: (agentId: string, text?: string)
             </select>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button className="btn btn-primary" disabled={!text.trim()} onClick={saveAll}>
-              <Save size={14} /> Save {pages.length > 1 ? `${pages.length} slides` : "card"}
+            <button className="btn btn-primary" disabled={busy || !text.trim()} onClick={saveAll}>
+              <Save size={14} /> {busy ? "Saving" : "Save"} {pages.length > 1 ? `${pages.length} slides` : "card"}
             </button>
             {saved.length > 0 && (
               <button className="btn" onClick={() => talkTo("edith", `EDITH, write a post to go with these images (${saved.join(", ")}), attach them in this order as media with good alt text, and save it as a draft. The text on them: ${pages.join(" / ")}`)}>
@@ -151,6 +161,7 @@ export function CardMaker({ talkTo }: { talkTo: (agentId: string, text?: string)
               </button>
             )}
           </div>
+          {all.length > MAX_SLIDES && <p role="status" className="text-xs text-amber-300">This text makes {all.length} slides; a carousel holds {MAX_SLIDES}. Shorten it, or make a second carousel with the rest.</p>}
           <p className="text-[11px] text-[var(--color-mute)]">Drawn in your browser: nothing leaves your computer. Saved images appear in Library → Media.</p>
         </div>
         <div>

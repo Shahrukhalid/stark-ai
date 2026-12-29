@@ -276,7 +276,8 @@ test("Listening, Studio and phone notification settings", async ({ page }) => {
   await page.getByLabel("Keyword, hashtag or account").fill("#BuildInPublic");
   await page.getByRole("button", { name: "Follow", exact: true }).click();
   await expect(page.getByText("BuildInPublic", { exact: false }).first()).toBeVisible();
-  await page.getByRole("button", { name: "Stop following BuildInPublic" }).click();
+  await page.getByRole("button", { name: "Stop following BuildInPublic" }).click(); // asks once
+  await page.getByRole("button", { name: "Confirm: Stop following BuildInPublic" }).click();
   await expect(page.getByText("Start with your brand name")).toBeVisible();
 
   await page.getByRole("button", { name: "Studio", exact: true }).click();
@@ -301,6 +302,8 @@ test("Library: snippets, CSV import and integrations", async ({ page }) => {
   await expect(page.getByText("1 imported · 0 scheduled")).toBeVisible();
   await expect(page.getByText("stark.mcp_server")).toBeVisible();
   await page.getByRole("button", { name: "Delete Launch" }).click();
+  await expect(page.getByText("#launch #ShipIt")).toBeVisible(); // one click never deletes
+  await page.getByRole("button", { name: "Confirm: Delete Launch" }).click();
   await expect(page.getByText("#launch #ShipIt")).toBeHidden();
 });
 
@@ -332,6 +335,7 @@ test("Automations: recipe gallery, builder, test run and inbound webhook", async
   await page.getByRole("button", { name: "Dry run" }).click();
   await expect(page.getByText("All conditions match: these steps run.")).toBeVisible();
   await page.getByRole("button", { name: "Delete Praise to thank-you" }).click();
+  await page.getByRole("button", { name: "Confirm: Delete Praise to thank-you" }).click();
   await expect(page.getByRole("button", { name: "Delete Praise to thank-you" })).toBeHidden();
 });
 
@@ -411,4 +415,110 @@ test("desktop local setup proceeds without a cloud key", async ({ page }) => {
   await expect(page.getByRole("button",{name:"Next",exact:true})).toBeEnabled();
   await page.getByRole("button",{name:"Next",exact:true}).click();
   await expect(page.getByText("Connect the accounts STARK AI may post to.",{exact:false})).toBeVisible();
+});
+
+test("a conversation is still open after visiting another view, and suggestions are offered once", async ({ page }) => {
+  await connect(page);
+  await send(page, "Ultron, keep this conversation");
+  await expect(page.getByText(/ULTRON acknowledges/)).toBeVisible({ timeout: 20_000 });
+  await page.getByRole("button", { name: "Start", exact: true }).click();
+  await page.getByRole("button", { name: /Write a post/ }).click();
+  await expect(page.getByLabel("Message")).toHaveValue(/EDITH, write a friendly Bluesky post about/);
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("heading", { name: "Connection" }).scrollIntoViewIfNeeded();
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "Command", exact: true }).click();
+  expect(await page.evaluate(() => window.scrollY)).toBe(0); // a view opens at its top
+  await expect(page.getByLabel("Message")).toHaveValue("");
+  await page.locator("main").getByRole("button", { name: "ULTRON" }).first().click();
+  await expect(page.getByText(/ULTRON acknowledges/)).toBeVisible();
+  await expect(page.getByText("keep this conversation").first()).toBeVisible();
+});
+
+test("a post that fails the check is not queued, stays editable and leaves no copy behind", async ({ page }) => {
+  await connect(page);
+  await page.getByRole("button", { name: "Calendar", exact: true }).click();
+  await expect(page.getByText("Posting plan")).toBeVisible();
+  await page.getByRole("button", { name: "Compose", exact: true }).click();
+  await page.getByRole("radio", { name: "X", exact: true }).click();
+  const long = `Too long for this platform ${"really ".repeat(50)}`.trim();
+  await page.getByLabel("Post text").fill(long);
+  await expect(page.getByText(`${long.length}/280`)).toBeVisible();
+  await page.getByRole("button", { name: "Add to queue" }).click();
+  await expect(page.getByText(/Not queued\. post is \d+ characters; X allows 280/)).toBeVisible();
+  await expect(page.getByLabel("Post text")).toHaveValue(long);
+  // Telegram has its own preview (it used to look like Bluesky)
+  await page.getByRole("radio", { name: "Telegram", exact: true }).click();
+  await expect(page.getByText("t.me/yourbrand", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: "Content", exact: true }).click();
+  await page.getByLabel("Filter by status").selectOption("failed");
+  await expect(page.getByText("No failed posts.")).toBeVisible();
+  await page.getByRole("button", { name: "Show all posts" }).click();
+  await expect(page.getByTestId("content-item").filter({ hasText: "Too long for this platform" }).getByText("Discarded")).toBeVisible();
+});
+
+test("Urdu quote cards are drawn right to left", async ({ page }) => {
+  await connect(page);
+  await page.getByRole("button", { name: "Studio", exact: true }).click();
+  await page.getByLabel("Card text").fill("آج کی بات");
+  const ink = () =>
+    page.getByLabel("Card preview").evaluate((c: HTMLCanvasElement) => {
+      // where the light text pixels are: left or right half of the middle band
+      const { data } = c.getContext("2d")!.getImageData(0, c.height * 0.4, c.width, c.height * 0.2);
+      let left = 0, right = 0;
+      for (let i = 0; i < data.length; i += 4) if (data[i] > 200 && data[i + 1] > 200) ((i / 4) % c.width < c.width / 2 ? left++ : right++);
+      return right > left;
+    });
+  await expect.poll(ink).toBe(true);
+  await page.getByLabel("Card text").fill("Hello");
+  await expect.poll(ink).toBe(false);
+  await page.getByLabel("Card text").fill(Array.from({ length: 12 }, (_, i) => `Slide ${i + 1}`).join("\n\n"));
+  await expect(page.getByText(/This text makes 12 slides; a carousel holds 10/)).toBeVisible();
+});
+
+test("Video studio: quiet polling, captions and watermark follow what is chosen", async ({ page }) => {
+  // The studio needs FFmpeg and real clips, so this test answers its requests itself.
+  const files = [
+    { name: "one.mp4", bytes: 1048576, kind: "video", transcript: false },
+    { name: "two.mp4", bytes: 2097152, kind: "video", transcript: false },
+    { name: "voice.mp3", bytes: 524288, kind: "audio", transcript: false },
+  ];
+  let exported: any = null;
+  let polls = 0;
+  await page.route("**/api/video", (r) => r.fulfill({ json: { ffmpeg: { available: true, burn_captions: true, transitions: true, transcribe: false }, files, jobs: [], formats: ["mp4"], models: [], presets: { vertical: { label: "Vertical 9:16" }, square: { label: "Square 1:1" } } } }));
+  await page.route("**/api/video/preview*", (r) => r.fulfill({ status: 404, json: { detail: "no frame" } }));
+  await page.route("**/api/video/download/jobs", (r) => (polls++, r.fulfill({ json: { jobs: [{ id: "d1", status: "running", progress: 0.4, url: "https://video.example/a" }] } })));
+  await page.route("**/api/video/export", (r) => ((exported = r.request().postDataJSON()), r.fulfill({ json: { id: "j1" } })));
+  await connect(page);
+  await page.getByRole("button", { name: "Studio", exact: true }).click();
+  await expect(page.getByText("voice.mp3")).toBeVisible(); // downloaded sound files are listed
+
+  // the download window asks about once a second, not in a tight loop
+  await page.getByRole("button", { name: "Download from Web" }).click();
+  await expect(page.getByRole("dialog", { name: "Download media from the web" })).toBeVisible();
+  polls = 0;
+  await page.waitForTimeout(3000);
+  expect(polls).toBeGreaterThan(0);
+  expect(polls).toBeLessThan(6);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
+
+  await page.getByText("Watermark & Branding").click();
+  await page.getByPlaceholder("Watermark text (e.g. @yourbrand)").fill("@hidden");
+  await page.getByLabel("Logo / Image").check();
+  await page.getByPlaceholder("Image file in video library (e.g. logo.png)").fill("logo.png");
+  await page.getByText("Captions", { exact: true }).first().click();
+  await page.getByLabel(/^Captions/).selectOption("burn");
+  await page.getByLabel("Caption script").fill("Old script");
+  await page.getByLabel(/^Text from/).selectOption("srt");
+  const srt = "1\n00:00:00,000 --> 00:00:01,000\nHello";
+  await page.getByLabel("SRT captions").fill(srt);
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await expect.poll(() => exported).toMatchObject({ file: "one.mp4", caption_source: "srt", srt, script: null, watermark_text: null, watermark_image: "logo.png" });
+
+  // another video starts without the first one's captions
+  await page.getByLabel("Video", { exact: true }).selectOption("two.mp4");
+  await expect(page.getByLabel("Caption script")).toHaveValue("");
+  await page.getByRole("button", { name: "Delete voice.mp3" }).click();
+  await expect(page.getByRole("button", { name: "Confirm: Delete voice.mp3" })).toBeVisible();
 });

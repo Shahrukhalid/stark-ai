@@ -121,6 +121,13 @@ def test_join_speed_batch_styled_captions_and_progress(client, settings, tmp_pat
         assert j["status"] == "done", j
         srt = st.path(j["captions"]).read_text()
         assert srt.startswith("1\n00:00:00,000 --> 00:00:00,500\nHello from the studio")  # shifted to the cut
+        # animated captions are drawn from an .ass file; the job still offers the .srt people can use
+        j = wait(client, client.post("/api/video/export", json={
+            "file": na, "preset": "square", "format": "mp4", "captions": "burn", "animation": "karaoke",
+            "caption_source": "transcript"}).json()["id"])
+        assert j["status"] == "done" and j["captions"].endswith(".srt"), j
+        listed = {f["name"] for f in client.get("/api/video").json()["files"]}
+        assert {j["output"], j["captions"]} <= listed
     assert client.get(f"/api/video/preview?name={na}&at=1").headers["content-type"] == "image/jpeg"
     assert client.get(f"/api/video/info?name={na}").json()["audio"] is True
 

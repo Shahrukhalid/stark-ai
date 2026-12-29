@@ -61,17 +61,25 @@ export function DesktopSetup({ conn, onDone, canSkip }: { conn: Connection; onDo
   const prov = st.providers.find((p) => p.id === provider) || st.providers[0];
   const set = (k: string, v: string) => setValues((x) => ({ ...x, [k]: v }));
   const field = (k: string, secret: boolean) => (
-    <label key={k} className="block">
-      <span className="hud-label text-[var(--color-mute)]">{LABELS[k] || st.labels[k] || k}</span>
+    <div key={k}>
+      <span className="flex items-center justify-between gap-2">
+        <label htmlFor={`setup-${k}`} className="hud-label text-[var(--color-mute)]">{LABELS[k] || st.labels[k] || k}</label>
+        {st.secrets[k] && (
+          <button type="button" className="text-[11px] text-cyan-300 hover:underline" onClick={() => set(k, values[k] === "" ? KEEP : "")}>
+            {values[k] === "" ? "Keep the saved one" : "Remove saved"}
+          </button>
+        )}
+      </span>
       <input
         className={`input mt-1 w-full ${secret ? "font-mono" : ""}`}
         type={secret ? "password" : "text"}
         autoComplete="off"
-        placeholder={values[k] === KEEP ? "Saved (type to replace)" : ""}
+        id={`setup-${k}`}
+        placeholder={values[k] === KEEP ? "Saved (type to replace)" : st.secrets[k] && values[k] === "" ? "Will be removed when you save" : ""}
         value={values[k] === KEEP ? "" : values[k] || ""}
         onChange={(e) => set(k, e.target.value || (st.secrets[k] ? KEEP : ""))}
       />
-    </label>
+    </div>
   );
   const isSecret = (k: string) => k in st.labels;
 
@@ -194,7 +202,7 @@ export function DesktopSetup({ conn, onDone, canSkip }: { conn: Connection; onDo
               <summary className="flex cursor-pointer items-center justify-between text-sm">
                 <span>{p.name}</span>
                 <span className={`text-xs ${p.publish ? "text-[var(--color-mute)]" : "text-amber-400"}`}>
-                  {p.publish ? (p.fields.some((f) => values[f]) ? "Connected" : "Not connected") : "Drafts only"}
+                  {p.publish ? (!p.fields.some((f) => values[f]) ? "Not connected" : p.fields.every((f) => (st.secrets[f] ? values[f] === KEEP : values[f] === (st.settings[f] || ""))) ? "Connected" : "Changed: not saved yet") : "Drafts only"}
                 </span>
               </summary>
               <p className="mt-2 text-xs text-[var(--color-mute)]">{p.how}</p>

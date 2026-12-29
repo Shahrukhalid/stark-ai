@@ -2,6 +2,7 @@
 
 import { ArrowRight, CalendarClock, CheckCircle2, Circle, MessageSquare, PenLine, Send, ShieldCheck, Sparkles, Users } from "lucide-react";
 import { useEffect, useState } from "react";
+import { isDesktop } from "@/lib/api";
 import { useStark } from "@/lib/store";
 import type { ContentItem, SocialAccount } from "@/lib/types";
 import { AccountHealth } from "./AccountHealth";
@@ -25,7 +26,7 @@ const QUICK = [
 
 /** Start page: how STARK AI works, what's left to set up, and one-click starting points. */
 export function HomeView({ talkTo, go }: { talkTo: (agentId: string, text?: string) => void; go: (view: "content" | "models" | "team") => void }) {
-  const { client, status, agents } = useStark();
+  const { client, status, agents, eventSeq } = useStark();
   const [accounts, setAccounts] = useState<SocialAccount[]>([]);
   const [items, setItems] = useState<ContentItem[]>([]);
 
@@ -39,13 +40,15 @@ export function HomeView({ talkTo, go }: { talkTo: (agentId: string, text?: stri
         setItems(q.items);
       })
       .catch(() => {});
-  }, [client]);
+  }, [client, eventSeq.content]);
 
+  const desktop = isDesktop();
+  const openSetup = () => window.dispatchEvent(new Event("stark:desktop-setup"));
   const modelsOk = !!status && status.active_providers.length > 0;
   const connected = accounts.filter((a) => a.mode === "connected");
   const scheduled = items.filter((i) => i.status === "scheduled");
   const checklist = [
-    { done: modelsOk, label: "Free AI models connected", hint: modelsOk ? "OpenRouter is working." : "Add OPENROUTER_API_KEY to .env and restart.", action: () => go("models") },
+    { done: modelsOk, label: "AI model connected", hint: modelsOk ? `Working: ${status.active_providers.map((p) => (p === "ollama" ? "local AI (Ollama)" : p === "openrouter" ? "OpenRouter" : p)).join(", ")}.` : desktop ? "Add a free key, or use local AI on this computer." : "Add OPENROUTER_API_KEY to .env (free) or set up local AI with Ollama, then restart.", action: () => (desktop && !modelsOk ? openSetup() : go("models")) },
     {
       done: connected.length > 0,
       label: "Connect a social account",
@@ -133,7 +136,7 @@ export function HomeView({ talkTo, go }: { talkTo: (agentId: string, text?: stri
         {scheduled.length > 0 && (
           <p className="mt-3 text-xs text-[var(--color-mute)]">
             <CalendarClock size={12} className="mr-1 inline" />
-            {scheduled.length} post(s) scheduled. Keep STARK AI running (make dev) so approved posts go out on time.
+            {scheduled.length} post(s) scheduled. Keep STARK AI running so approved posts go out on time.
           </p>
         )}
       </Section>

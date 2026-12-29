@@ -1,11 +1,11 @@
 "use client";
 
-import { Copy, FileUp, Hash, Image as ImageIcon, PenLine, Plug, Plus, Signature, Trash2, Webhook } from "lucide-react";
+import { Copy, FileUp, Hash, Image as ImageIcon, PenLine, Plug, Plus, Signature, Webhook } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useStark } from "@/lib/store";
 import type { Snippet } from "@/lib/types";
 import { OwnFeeds } from "./InboxExtras";
-import { Empty, Section } from "./ui";
+import { DeleteButton, Empty, Section } from "./ui";
 
 const KINDS = [
   { id: "template", label: "Templates", icon: PenLine, hint: "A post skeleton, e.g. “New video: {title}. {one-line hook} {link}”" },
@@ -19,11 +19,13 @@ function Thumb({ name }: { name: string }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     let u: string | null = null;
+    let live = true;
     client
       .blob(`/api/media/file?name=${encodeURIComponent(name)}`)
-      .then((b) => setUrl((u = URL.createObjectURL(b))))
+      .then((b) => live && setUrl((u = URL.createObjectURL(b))))
       .catch(() => {});
     return () => {
+      live = false;
       if (u) URL.revokeObjectURL(u);
     };
   }, [client, name]);
@@ -95,7 +97,7 @@ export function LibraryView() {
           </div>
           <form onSubmit={add} className="mb-4 grid gap-2 sm:grid-cols-[180px_1fr_auto]">
             <input className="input" aria-label="Name" placeholder="Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-            <input className="input" aria-label="Text" placeholder={meta.hint} value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} />
+            <textarea className="input min-h-[42px]" rows={2} dir="auto" aria-label="Text" placeholder={meta.hint} value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} />
             <button className="btn btn-primary justify-center" disabled={!form.name.trim() || !form.body.trim()}>
               <Plus size={14} /> Add
             </button>
@@ -115,9 +117,7 @@ export function LibraryView() {
                     <button className="text-[var(--color-mute)] hover:text-cyan-300" onClick={() => copy(x.body)} aria-label={`Copy ${x.name}`}>
                       <Copy size={13} />
                     </button>
-                    <button className="text-[var(--color-mute)] hover:text-red-300" onClick={() => client.del(`/api/library/${x.id}`).then(load)} aria-label={`Delete ${x.name}`}>
-                      <Trash2 size={13} />
-                    </button>
+                    <DeleteButton label={`Delete ${x.name}`} onDelete={() => client.del(`/api/library/${x.id}`).then(load).catch((e) => notify("error", e.message))} />
                   </li>
                 ))}
             </ul>
@@ -133,8 +133,8 @@ export function LibraryView() {
             {imported && (
               <div className="mt-2 text-xs">
                 <span className="text-emerald-300">{imported.created} imported · {imported.scheduled} scheduled</span>
-                {imported.errors.map((er) => (
-                  <div key={er} className="text-amber-300">{er}</div>
+                {imported.errors.map((er, i) => (
+                  <div key={i} className="text-amber-300">{er}</div>
                 ))}
               </div>
             )}

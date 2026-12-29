@@ -53,6 +53,7 @@ export function StarkProvider({ conn, children, onAuthError }: { conn: Connectio
   const [listeningAgent, setListeningAgent] = useState<string | null>(null);
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const toastId = useRef(1);
+  const eventId = useRef(0);
 
   const notify = useCallback((kind: Toast["kind"], text: string) => {
     const id = toastId.current++;
@@ -94,7 +95,8 @@ export function StarkProvider({ conn, children, onAuthError }: { conn: Connectio
     refresh();
     const stop = client.events(
       (ev) => {
-        setEvents((prev) => [...prev.slice(-299), ev]);
+        const seq = ++eventId.current;
+        setEvents((prev) => [...prev.slice(-299), { ...ev, seq }]);
         const prefix = ev.type.split(".")[0]!;
         setEventSeq((prev) => ({ ...prev, [prefix]: (prev[prefix] ?? 0) + 1 }));
         switch (ev.type) {

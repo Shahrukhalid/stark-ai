@@ -855,7 +855,8 @@ class Studio:
             out = src.with_name(f"{src.stem}-{opts['preset']}-{uuid.uuid4().hex[:4]}.{opts['format']}")
             cmd = build_command(exe, src, out, info, opts, srt.name if srt and opts["captions"] != "file" else None)
             total = (min(end, start + PRESETS[opts["preset"]]["max_s"] * _speed(opts)) - start) / _speed(opts)
-            job = self._new_job("export", file=src.name, output=out.name, captions=srt.name if srt else None,
+            job = self._new_job("export", file=src.name, output=out.name,
+                                captions=srt.with_suffix(".srt").name if srt else None,  # never the .ass drawing file
                                 preset=opts["preset"], format=opts["format"], duration=total)
             asyncio.get_running_loop().create_task(
                 self._run(

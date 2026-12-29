@@ -3,6 +3,7 @@
 import { Copy, FlaskConical, ImagePlus, LoaderCircle, Mic, Recycle, Send, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useStark } from "@/lib/store";
+import { abCampaign } from "@/lib/textlen";
 import type { AnalyticsReport } from "@/lib/types";
 import { CardMaker } from "./CardMaker";
 import { Section } from "./ui";
@@ -24,7 +25,7 @@ export function StudioView({ talkTo }: { talkTo: (agentId: string, text?: string
   const [targets, setTargets] = useState<string[]>(["bluesky", "mastodon", "linkedin"]);
   const [formats, setFormats] = useState<string[]>(["post", "thread"]);
   const [prompt, setPrompt] = useState("");
-  const [img, setImg] = useState<{ file: string; url: string } | null>(null);
+  const [img, setImg] = useState<{ file: string; url: string; prompt: string } | null>(null);
   const [imgBusy, setImgBusy] = useState(false);
   const [abTopic, setAbTopic] = useState("");
   const [abPlatform, setAbPlatform] = useState("bluesky");
@@ -53,11 +54,12 @@ export function StudioView({ talkTo }: { talkTo: (agentId: string, text?: string
   }
 
   async function makeImage() {
+    if (imgBusy || prompt.trim().length < 3) return;
     setImgBusy(true);
     try {
       const out = await client.post<{ file: string }>("/api/media/generate", { prompt });
       const blob = await client.blob(`/api/media/file?name=${encodeURIComponent(out.file.split("/").pop() || "")}`);
-      setImg({ file: out.file, url: URL.createObjectURL(blob) });
+      setImg({ file: out.file, url: URL.createObjectURL(blob), prompt: prompt.trim() });
     } catch (e: any) {
       notify("error", e.message);
     } finally {
@@ -68,7 +70,7 @@ export function StudioView({ talkTo }: { talkTo: (agentId: string, text?: string
   function abTest() {
     talkTo(
       "edith",
-      `EDITH, set up an A/B hook test on ${abPlatform} about: ${abTopic}. Write two drafts with the same message but clearly different opening hooks (A: question, B: bold statement). Save both with campaign "ab:${abTopic.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40)}" and say which is A and which is B. I will schedule them on different days at the same time; the Analytics page compares them.`,
+      `EDITH, set up an A/B hook test on ${abPlatform} about: ${abTopic}. Write two drafts with the same message but clearly different opening hooks (A: question, B: bold statement). Save both with campaign "${abCampaign(abTopic)}" and say which is A and which is B. I will schedule them on different days at the same time; the Analytics page compares them.`,
     );
   }
 
@@ -91,8 +93,8 @@ export function StudioView({ talkTo }: { talkTo: (agentId: string, text?: string
 
       <div className="grid gap-4 [&>*]:min-w-0 xl:grid-cols-2">
         <Section title="Repurpose" right={<Recycle size={15} className="text-cyan-300" />}>
-          <textarea className="input min-h-[120px]" aria-label="Link or text to repurpose" placeholder="Paste a blog or YouTube link, or the text of an article, newsletter or talk…" value={src} onChange={(e) => setSrc(e.target.value)} />
-          <div className="mt-2 text-xs text-[var(--color-mute)]">{isUrl ? "Link: the team will read the page first." : src.trim() ? `${src.trim().length} characters of text` : ""}</div>
+          <textarea className="input min-h-[120px]" dir="auto" aria-label="Link or text to repurpose" placeholder="Paste a blog or YouTube link, or the text of an article, newsletter or talk…" value={src} onChange={(e) => setSrc(e.target.value)} />
+          <div className="mt-2 text-xs text-[var(--color-mute)]">{isUrl ? "Link: the team will read the page first." : src.trim() ? `${src.trim().length} characters of text${src.trim().length > 6000 ? ": only the first 6,000 are used" : ""}` : ""}</div>
           <div className="mt-3 hud-label text-[var(--color-mute)]">Platforms</div>
           <div className="mt-1 flex flex-wrap gap-1.5">
             {PLATFORMS.map((p) => (
@@ -116,7 +118,7 @@ export function StudioView({ talkTo }: { talkTo: (agentId: string, text?: string
 
         <Section title="AI image" right={<ImagePlus size={15} className="text-fuchsia-300" />}>
           <div className="flex gap-2">
-            <input className="input" aria-label="Image description" placeholder="A minimalist robot arm painting a sunrise, flat illustration" value={prompt} onChange={(e) => setPrompt(e.target.value)} onKeyDown={(e) => e.key === "Enter" && prompt.length > 2 && makeImage()} />
+            <input className="input" aria-label="Image description" placeholder="A minimalist robot arm painting a sunrise, flat illustration" value={prompt} onChange={(e) => setPrompt(e.target.value)} onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && makeImage()} />
             <button className="btn shrink-0" disabled={prompt.trim().length < 3 || imgBusy} onClick={makeImage}>
               {imgBusy ? <LoaderCircle size={14} className="anim-spin-fast" /> : <Sparkles size={14} />} Create
             </button>
@@ -127,7 +129,7 @@ export function StudioView({ talkTo }: { talkTo: (agentId: string, text?: string
               <div className="shimmer h-full w-full" aria-label="Creating image" />
             ) : img ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={img.url} alt={prompt} className="h-full w-full object-contain" style={{ animation: "stark-view-in .5s both" }} />
+              <img src={img.url} alt={img.prompt} className="h-full w-full object-contain" style={{ animation: "stark-view-in .5s both" }} />
             ) : (
               <ImagePlus size={32} className="text-[var(--color-mute)]" />
             )}
@@ -137,7 +139,7 @@ export function StudioView({ talkTo }: { talkTo: (agentId: string, text?: string
               <button className="btn !py-1 text-xs" onClick={() => navigator.clipboard?.writeText(img.file).then(() => notify("success", "Path copied"), () => {})}>
                 <Copy size={12} /> {img.file}
               </button>
-              <button className="btn !py-1 text-xs" onClick={() => talkTo("edith", `EDITH, write a Bluesky post to go with the image ${img.file} (it shows: ${prompt}). Attach it with media file ${img.file} and good alt text.`)}>
+              <button className="btn !py-1 text-xs" onClick={() => talkTo("edith", `EDITH, write a Bluesky post to go with the image ${img.file} (it shows: ${img.prompt}). Attach it with media file ${img.file} and good alt text.`)}>
                 <Send size={12} /> Write a post for it
               </button>
             </div>

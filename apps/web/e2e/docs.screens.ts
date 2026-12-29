@@ -3,13 +3,30 @@
  * Run: npm run screenshots   (not part of the regular test suite)
  */
 import { expect, test, type Page } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 
 const TOKEN = "e2e-token-0123456789abcdefghijkl";
 async function shot(page: Page, name: string) {
   const dismiss = page.getByRole("button", { name: "Dismiss" });
   while (await dismiss.count()) await dismiss.first().click(); // no toasts in the README images
+  // a window as tall as the page: the menu and the background reach the bottom, like on a tall screen
+  const height = await page.evaluate(() => document.querySelector("main")!.scrollHeight + document.querySelector("header")!.clientHeight);
+  await page.setViewportSize({ width: 1440, height: Math.max(900, height) });
   await page.waitForTimeout(1000); // let the tab's boot-up animation finish
-  await page.screenshot({ path: `../../docs/screenshots/${name}.png`, fullPage: true });
+  await page.screenshot({ path: `../../docs/screenshots/${name}.png` });
+  await page.setViewportSize({ width: 1440, height: 900 });
+}
+
+/** One panel on its own, without the header that stays on top while scrolling. */
+async function panel(page: Page, title: string, name: string) {
+  const box = page.locator("section", { has: page.getByRole("heading", { name: title }) });
+  await page.setViewportSize({ width: 1440, height: 2400 });
+  await page.waitForTimeout(1000);
+  await box.screenshot({ path: `../../docs/screenshots/${name}.png` });
+  await page.setViewportSize({ width: 1440, height: 900 });
 }
 
 async function send(page: Page, text: string) {
@@ -18,7 +35,7 @@ async function send(page: Page, text: string) {
 }
 
 test("README screenshots", async ({ page }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(300_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   await page.locator("#stark-api-url").fill("http://127.0.0.1:8200");
@@ -151,12 +168,106 @@ test("README screenshots", async ({ page }) => {
   await page.getByLabel("Who can reply").selectOption("followers");
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot(page, "compose");
+
+  // Video studio with a real clip made here (needs ffmpeg on PATH)
+  const clip = path.join(mkdtempSync(path.join(tmpdir(), "stark-clip-")), "launch-week.mp4");
+  execFileSync("ffmpeg", ["-loglevel", "error", "-loop", "1", "-i", "../../docs/social-preview.png", "-f", "lavfi", "-i", "sine=frequency=220:sample_rate=48000",
+    "-t", "12", "-vf", "zoompan=z='1+0.002*on':d=1:x='(iw-iw/zoom)/2':y='(ih-ih/zoom)/2':s=1280x720:fps=25", "-pix_fmt", "yuv420p", "-shortest", clip]);
+  await page.getByRole("button", { name: "Studio", exact: true }).click();
+  await page.locator('input[type="file"][accept*="video/mp4"]').setInputFiles(clip);
+  await expect(page.getByAltText("First frame of the cut")).toBeVisible({ timeout: 30_000 });
+  const studio = page.locator("section", { has: page.getByRole("heading", { name: "Video studio" }) });
+  await studio.getByLabel("Start (s)").fill("2");
+  await studio.getByLabel("End (s)").fill("8");
+  await studio.getByText("Square", { exact: false }).first().click();
+  await studio.getByText("Captions", { exact: true }).first().click();
+  await studio.getByLabel(/^Captions/).selectOption("burn");
+  await studio.getByLabel("Caption script").fill("Three things we learned shipping in public.");
+  await studio.getByLabel("Caption animation").selectOption("karaoke");
+  await studio.getByRole("button", { name: /Export 2 sizes/ }).click();
+  await expect(studio.getByText(/Export · done/)).toHaveCount(2, { timeout: 90_000 });
+  await expect(page.getByAltText("Last frame of the cut")).toBeVisible();
+  await page.waitForTimeout(500);
+  await panel(page, "Video studio", "video");
+
+  // Voice and local AI: a key or Ollama is not available here, so the status answers are samples; the screens are real.
+  await page.route("**/api/voice/status", (r) => r.fulfill({ json: { engine: "gemini", configured: true, local_audio: true, local_reason: "", language: "auto", urdu_script: "urdu", fast: true, offline_stt: true } }));
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(page.getByText("Voices: pick one for each assistant and press Hear")).toBeVisible();
+  await panel(page, "STARK voice", "voice");
+  await page.route("**/api/models/local", async (r) => {
+    const real = await (await r.fetch()).json();
+    const local = ["vision", "wanda"];
+    await r.fulfill({ json: { ...real, enabled: true, error: null, models: ["llama3.2:3b", "qwen3:4b"],
+      agents: AGENTS.map(([id, name]) => ({ id, name, provider: local.includes(id) ? "ollama" : "openrouter", model: "" })),
+      jobs: [{ id: "s1", model: "qwen3:8b", status: "downloading", completed: 62, total: 100 }] } });
+  });
+  await page.getByRole("button", { name: "Models", exact: true }).click();
+  await page.getByLabel("Agent for local model").selectOption("wanda");
+  await page.getByLabel("Installed local model").selectOption("llama3.2:3b");
+  await panel(page, "Local models (Ollama)", "local-ai");
+
+  // Autopilot: a real campaign; its stories are samples, because the news of the day is not
+  await page.route("**/api/autopilot/campaigns/*", async (r) => {
+    if (r.request().method() !== "GET") return r.continue();
+    const real = await (await r.fetch()).json();
+    await r.fulfill({ json: { ...real, ...sampleCampaign(real) } });
+  });
+  await page.getByRole("button", { name: "Autopilot", exact: true }).click();
+  await page.getByRole("button", { name: "Create your first campaign" }).click();
+  await page.getByLabel("Campaign name").fill("Open-source news");
+  await page.getByLabel("Topics (comma separated)").fill("open source, creator tools");
+  await page.getByLabel("SEO keywords (comma separated)").fill("open source, content calendar");
+  await page.getByLabel("Source type").selectOption("rss");
+  await page.getByLabel("Source", { exact: true }).fill("http://127.0.0.1:8798/feed.xml");
+  await page.getByRole("button", { name: "Create campaign" }).click();
+  await expect(page.getByRole("heading", { name: "Open-source news" })).toBeVisible();
+  await expect(page.getByText("fact-checked").first()).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await shot(page, "autopilot");
+
+  // Brands last: an active brand filters every other view
+  await page.getByRole("button", { name: "Brands", exact: true }).click();
+  for (const b of SAMPLE_BRANDS) {
+    await page.getByRole("button", { name: "New brand" }).click();
+    for (const [label, value] of Object.entries(b)) await page.getByLabel(label).fill(value);
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByText(b["Voice and tone"])).toBeVisible();
+  }
+  await page.getByRole("button", { name: "Use", exact: true }).first().click();
+  await expect(page.getByText("Agents are writing as")).toBeVisible();
+  await page.getByRole("button", { name: "Edit", exact: true }).first().click();
+  await shot(page, "brands");
 });
+
+const SAMPLE_BRANDS: Record<string, string>[] = [
+  { Name: "Harbour Coffee", Colour: "#f59e0b", "Voice and tone": "Warm, short sentences, a little playful", Audience: "Coffee lovers in the city", "Hashtags it uses (comma separated)": "#coffee, #shoplocal", "Never use these words (the post checker blocks them)": "cheap, guaranteed", "Platforms (comma separated)": "bluesky, mastodon, threads", Guidelines: "Talk about our roasts, events and baristas. Never discuss other cafés." },
+  { Name: "Paper Kite Studio", Colour: "#a78bfa", "Voice and tone": "Confident, clear, no jargon", Audience: "Small businesses that need a website", "Hashtags it uses (comma separated)": "#webdesign, #smallbusiness", "Platforms (comma separated)": "linkedin, bluesky" },
+];
+
+function sampleCampaign(c: { id: string; name: string }) {
+  const item = (n: number, platform: string, text: string, title: string, hours: number, score: number) => ({
+    id: `cnt_${String(n).repeat(16)}`, platform, kind: "post", text, thread: [], media: [], reply_to: null, campaign: c.name, sponsored: false, status: "scheduled",
+    scheduled_for: new Date(Date.now() + hours * 3600_000).toISOString(), paused: false, simulated: true, external_url: null, created_by: "autopilot", error: null,
+    check: { verdict: "pass", issues: [] }, review: null, due: false, fingerprint: `f${n}`, auto_publish: false,
+    autopilot: { campaign_id: c.id, research_id: `r${n}`, source_url: "https://news.example/story", source_title: title, source: "rss:news.example", story_score: score, keywords: ["open source", "content calendar"], hashtags: ["#OpenSource"],
+      gate: { verdict: "pass", score, reasons: [] }, fact_check: { supported: true, problems: [] }, trust: "copilot", slot: "09:00" },
+  });
+  return {
+    items: [
+      item(1, "bluesky", "A free toolkit now adds approval steps to AI agents, with 12 built-in rules. Would you let an agent post without asking? #OpenSource\n\nhttps://news.example/toolkit", "Open-source toolkit adds approval steps to AI agents", 14, 88),
+      item(2, "mastodon", "How a volunteer project plans its posts: fill the calendar on Monday, then only react. What does your week look like? #OpenSource\n\nhttps://news.example/planning", "How a volunteer project plans a week of posts", 18, 81),
+    ],
+    research: [{ id: "r3", source: "rss:news.example", title: "Accessible colour palettes, explained", url: "https://news.example/colours", summary: "", published_at: new Date().toISOString(), score: 74, keywords: ["open source"], status: "new", note: null, created_at: new Date().toISOString() }],
+  };
+}
+
+const AGENTS = [["vision", "VISION"], ["wanda", "WANDA"], ["jarvis", "J.A.R.V.I.S."], ["friday", "F.R.I.D.A.Y."], ["edith", "E.D.I.T.H."], ["ultron", "ULTRON"], ["jocasta", "JOCASTA"], ["dum_e", "D.U.M.-E."], ["u", "U"]];
 
 function sampleWatches() {
   const at = new Date().toISOString();
   return [
-    { id: "w1", kind: "keyword", query: "stark os", platforms: ["bluesky", "mastodon"], label: "", enabled: true, interval_min: 15, last_run_at: at, last_error: null, created_at: at, new: 2 },
+    { id: "w1", kind: "keyword", query: "stark ai", platforms: ["bluesky", "mastodon"], label: "", enabled: true, interval_min: 15, last_run_at: at, last_error: null, created_at: at, new: 2 },
     { id: "w2", kind: "hashtag", query: "BuildInPublic", platforms: ["bluesky"], label: "", enabled: true, interval_min: 15, last_run_at: at, last_error: null, created_at: at, new: 1 },
     { id: "w3", kind: "account", query: "rival-sample.bsky.social", platforms: ["bluesky"], label: "", enabled: true, interval_min: 15, last_run_at: at, last_error: null, created_at: at, new: 0 },
   ];

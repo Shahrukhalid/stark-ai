@@ -2,6 +2,7 @@
 
 import { Download, Pencil, Plus, Save, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { saveBlob } from "@/lib/download";
 import { useStark } from "@/lib/store";
 import type { Memory } from "@/lib/types";
 import { Empty, Section, timeAgo } from "./ui";
@@ -50,20 +51,17 @@ export function MemoryView() {
       await fn();
       notify("success", ok);
       load();
+      return true;
     } catch (e: any) {
       notify("error", e.message);
+      return false; // callers keep what the person typed
     }
   }
 
   async function exportAll() {
     try {
       const text = await client.get<string>("/api/memory/export");
-      const blob = new Blob([typeof text === "string" ? text : JSON.stringify(text, null, 2)], { type: "application/json" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = "stark-memory-export.json";
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 1000); // revoking at once can cancel the download
+      saveBlob(new Blob([typeof text === "string" ? text : JSON.stringify(text, null, 2)], { type: "application/json" }), "stark-memory-export.json");
     } catch (e: any) {
       notify("error", e.message);
     }
@@ -91,7 +89,7 @@ export function MemoryView() {
           className="mt-3 flex gap-2"
           onSubmit={(e) => {
             e.preventDefault();
-            if (newPref.trim()) act(() => client.post("/api/memory", { content: newPref.trim() }), "Preference saved").then(() => setNewPref(""));
+            if (newPref.trim()) act(() => client.post("/api/memory", { content: newPref.trim() }), "Preference saved").then((ok) => ok && setNewPref(""));
           }}
         >
           <input className="input" aria-label="New preference" placeholder="Add a preference yourself, e.g. “I prefer concise technical explanations”" value={newPref} onChange={(e) => setNewPref(e.target.value)} />
@@ -132,7 +130,7 @@ export function MemoryView() {
                 {m.expires_at && <span className="text-[var(--color-mute)]">· expires {new Date(m.expires_at).toLocaleDateString()}</span>}
                 <span className="ml-auto flex gap-1">
                   {editing === m.id ? (
-                    <button className="btn !px-2 !py-1" aria-label="Save memory" title="Save" onClick={() => act(() => client.patch(`/api/memory/${m.id}`, { content: draft }), "Memory updated").then(() => setEditing(null))}>
+                    <button className="btn !px-2 !py-1" aria-label="Save memory" title="Save" onClick={() => act(() => client.patch(`/api/memory/${m.id}`, { content: draft }), "Memory updated").then((ok) => ok && setEditing(null))}>
                       <Save size={12} />
                     </button>
                   ) : (

@@ -3,6 +3,8 @@
 import { Activity, BarChart3, Tag, Workflow, Ear, Library, PenLine, TrendingUp, WandSparkles, Brain, CalendarClock, CalendarDays, Command, Cpu, Home, Gauge, LogOut, MessageSquare, Moon, Network, OctagonX, Radar, Rocket, ScrollText, Settings, ShieldCheck, Sparkles, Sun, Users, Wrench, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { saveFx, useFx, type FxLevel } from "@/lib/fx";
+import { isDesktop } from "@/lib/api";
+import { ttsSupported } from "@/lib/voice";
 import { applyTheme, saveTheme } from "@/lib/theme";
 import { AnalyticsView } from "./AnalyticsView";
 import { CalendarView } from "./CalendarView";
@@ -22,7 +24,7 @@ import { useStark } from "@/lib/store";
 import { ActivityView } from "./ActivityView";
 import { ApprovalsView } from "./ApprovalsView";
 import { AutopilotView } from "./AutopilotView";
-import { CommandView } from "./CommandView";
+import { CommandView, type ChatState } from "./CommandView";
 import { ContentView } from "./ContentView";
 import { HomeView } from "./HomeView";
 import { DiagnosticsView } from "./DiagnosticsView";
@@ -82,6 +84,8 @@ export function Shell({ onSignOut }: { onSignOut: () => void }) {
   const fx = useFx();
   const setView = useCallback((v: View) => {
     setViewRaw(v);
+    window.scrollTo(0, 0); // a new view starts at its top, not where the last one was scrolled to
+    setPrefill(""); // a suggested message is offered once, not every time Command opens
     setBoot((b) => b + 1);
   }, []);
   const activity = agents.length ? agents.filter((a) => ["thinking", "executing", "collaborating", "listening", "waiting_approval"].includes(a.live?.status)).length / agents.length : 0;
@@ -95,6 +99,11 @@ export function Shell({ onSignOut }: { onSignOut: () => void }) {
     window.addEventListener("stark:assistant", open);
     return () => window.removeEventListener("stark:assistant", open);
   }, [setView]);
+
+  // Browsers load their voices only when first asked: ask now, so the first spoken reply has the right voice.
+  useEffect(() => {
+    if (ttsSupported()) window.speechSynthesis.getVoices();
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -132,11 +141,13 @@ export function Shell({ onSignOut }: { onSignOut: () => void }) {
     setFocusTask(id);
     setView("tasks");
   };
+  // Kept here so a conversation is still open when you come back to Command from another view.
+  const [chat, setChat] = useState<ChatState>({ conversations: {}, active: {} });
   const [prefill, setPrefill] = useState<string>("");
   const talkTo = (id: string, text?: string) => {
     setFocusAgent(id);
-    setPrefill(text || "");
     setView("command");
+    setPrefill(text || "");
   };
 
   const noModel = status && status.active_providers.length === 0;
@@ -181,7 +192,9 @@ export function Shell({ onSignOut }: { onSignOut: () => void }) {
           {status && (
             <span className="chip hidden sm:inline-flex">
               {status.active_providers.length
-                ? `Free models${status.quota ? ` · ${status.quota.remaining}/${status.quota.limit} requests left today` : ""}`
+                ? !status.active_providers.includes("openrouter")
+                  ? "Local AI"
+                  : `Free models${status.quota ? ` · ${status.quota.remaining}/${status.quota.limit} requests left today` : ""}`
                 : "No model configured"}
             </span>
           )}
@@ -200,7 +213,7 @@ export function Shell({ onSignOut }: { onSignOut: () => void }) {
           <select
             aria-label="Execution mode"
             className="input !w-auto !py-1.5 text-xs"
-            value={status?.mode || "assist"}
+            value={status?.mode === "scheduled" ? "assist" : status?.mode || "assist"}
             onChange={(e) => setMode(e.target.value)}
           >
             {MODES.map((m) => (
@@ -226,8 +239,17 @@ export function Shell({ onSignOut }: { onSignOut: () => void }) {
       )}
       {noModel && (
         <div className="border-b border-amber-300/30 bg-amber-300/10 px-4 py-2 text-center text-sm text-amber-100">
-          No model is configured. Agents cannot reason until you add a free <code className="font-mono">OPENROUTER_API_KEY</code> (openrouter.ai/keys) to{" "}
-          <code className="font-mono">.env</code> and restart the API. Tools still work from the Tools panel.
+          {isDesktop() ? (
+            <>
+              No AI model is set up, so the agents can&apos;t think yet.{" "}
+              <button className="underline" onClick={() => window.dispatchEvent(new Event("stark:desktop-setup"))}>Open setup</button> to add a free key or choose local AI.
+            </>
+          ) : (
+            <>
+              No model is configured. Agents cannot reason until you add a free <code className="font-mono">OPENROUTER_API_KEY</code> (openrouter.ai/keys) to{" "}
+              <code className="font-mono">.env</code>, or set up local AI with Ollama, and restart the API. Tools still work from the Tools panel.
+            </>
+          )}
         </div>
       )}
       {error && <div className="border-b border-red-400/30 bg-red-400/10 px-4 py-1.5 text-center text-xs text-red-200">API error: {error}</div>}
@@ -261,7 +283,7 @@ export function Shell({ onSignOut }: { onSignOut: () => void }) {
         <main className="grid-bg relative min-w-0 flex-1 p-3 md:p-5">
           {fx === "max" && <BootOverlay label={NAV.find((n) => n.id === view)?.label || view} run={boot} />}
           <div key={`${view}-${boot}`} className="view-enter">
-          {view === "command" && <CommandView agentId={focusAgent} setAgentId={setFocusAgent} openTask={openTask} prefill={prefill} />}
+          {view === "command" && <CommandView agentId={focusAgent} setAgentId={setFocusAgent} openTask={openTask} prefill={prefill} chat={chat} setChat={setChat} />}
           {view === "home" && <HomeView talkTo={talkTo} go={setView} />}
           {view === "live" && <LiveView openTask={openTask} />}
           {view === "calendar" && <CalendarView />}

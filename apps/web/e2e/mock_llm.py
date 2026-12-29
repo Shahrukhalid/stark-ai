@@ -77,6 +77,12 @@ def respond(body: dict) -> dict:
             name = {"linkedin": "LinkedIn", "mastodon": "Mastodon", "bluesky": "Bluesky"}[platform]
             msg = {"role": "assistant", "content": f"Here's a {name} draft ({d['id']}). "
                                                    f"Check: **{d['check']['verdict'].upper()}**. Want a punchier hook?"}
+    elif "three post ideas for our launch week" in low:  # docs screenshots
+        msg = {"role": "assistant", "content": "Three ideas that build on each other:\n\n"
+               "1. **Monday, the why.** One honest sentence about the problem you got tired of. End with a question.\n"
+               "2. **Wednesday, behind the scenes.** A 20-second clip of the calendar filling up. U can make the captions.\n"
+               "3. **Friday, the numbers.** What worked, what flopped, what is next. People share honest recaps.\n\n"
+               "Shall I write all three as drafts for Bluesky and LinkedIn?"}
     elif has_tools and "publish cnt_" in low and "social__publish" in tool_names:
         item = next(w for w in user.split() if w.startswith("cnt_"))
         if n == 0:

@@ -2,9 +2,11 @@
 
 [![CI](https://github.com/Shahrukhalid/stark-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/Shahrukhalid/stark-ai/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/Shahrukhalid/stark-ai?color=22d3ee)](https://github.com/Shahrukhalid/stark-ai/releases/latest) [![License: MIT](https://img.shields.io/badge/License-MIT-22d3ee.svg)](LICENSE) [![Website](https://img.shields.io/badge/website-stark--ai-22d3ee)](https://shahrukhalid.github.io/stark-ai/)
 
-Free, self-hosted AI social media manager. Talk to two assistants, Vision and Wanda, and a team of seven specialist agents that write, check, schedule and publish your posts. Nothing goes out without your approval. Runs on your computer with free cloud models or a local model in Ollama.
+**A social media team of AI agents that asks before it posts.** Free, open source, and it runs on your own computer. Talk to Vision and Wanda, and seven specialists plan, write, check, schedule and publish for you. Use free cloud models, or a local model with no cloud key at all.
 
-![STARK AI demo](docs/demo.gif)
+![STARK AI in use: asking for a post, checking it, publishing it, the live agent network, the calendar and the team](docs/demo.gif)
+
+**[Download](#download)** · [How it works](#how-it-works) · [The team](#the-team) · [Voice](#talk-to-it) · [Local AI](#local-ai) · [All features](#all-features) · [Self-host](#self-host-with-docker-compose) · [User guide](docs/USER_GUIDE.md)
 
 ## Download
 
@@ -15,140 +17,159 @@ Free, self-hosted AI social media manager. Talk to two assistants, Vision and Wa
 | Windows 10 / 11 | [STARK-AI-Windows-Setup.exe](https://github.com/Shahrukhalid/stark-ai/releases/latest/download/STARK-AI-Windows-Setup.exe) |
 
 1. Install and open STARK AI. No Python, Node.js or terminal needed.
-2. Paste a free AI key ([openrouter.ai/keys](https://openrouter.ai/keys)) and press **Test connection**. Or choose **Ollama** to use a model on your own computer, with no key ([how](docs/NEXONIC_LOCAL_AI.md)).
-3. Connect your accounts, press **Save and start**.
+2. Paste a free AI key ([openrouter.ai/keys](https://openrouter.ai/keys)) and press **Test connection**, or choose **Ollama** to use a model on your own computer.
+3. Connect your accounts and press **Save and start**.
 
-First launch: Mac, right-click → **Open**. Windows, **More info → Run anyway** (installers are not signed yet).
+First launch: on a Mac, right-click → **Open**. On Windows, **More info → Run anyway** (the installers are not signed yet). Later updates arrive inside the app. Coming from version 1.11 or older? Install once over the old app; settings, accounts and posts stay.
 
-Updating from version 1.11 or older? Download the installer above once; it installs over the old app and keeps your settings, accounts and posts. Later updates arrive inside the app.
+## How it works
 
-## Your assistants
+```mermaid
+flowchart LR
+  A([You ask<br/>by text or voice]) --> B[The team writes<br/>and researches]
+  B --> C[Rules in code<br/>check every draft]
+  C --> D{You approve<br/>the exact text}
+  D -- yes --> E([Posted now<br/>or at its time])
+  D -- change it --> B
+```
 
-| Assistant | Social media | Everything else |
-|---|---|---|
-| **Vision** | Strategy, analytics, account health | Technical questions, projects, planning |
-| **Wanda** | Posts, captions, campaigns, replies | Writing, research, everyday tasks |
-
-Say "Vision, how did last week's posts do?" or "Hey Wanda, draft three posts about the launch". They draft and check posts and read analytics themselves, and call in the specialists below when needed (you approve what they share). Separate histories, personal notes only with your consent. [More](docs/ASSISTANTS.md)
-
-## The specialist team
-
-| Agent | Job | Limit |
-|---|---|---|
-| **J.A.R.V.I.S.** | Director: plans campaigns, delegates, reviews security and brand | Can block a post, never publish |
-| **F.R.I.D.A.Y.** | Community manager: inbox, replies | Drafts replies only, escalates legal/safety issues |
-| **E.D.I.T.H.** | Writer: posts, hooks, polls, giveaways | Giveaways need rules, sponsored posts need #ad |
-| **ULTRON** | Red team: how a post could backfire (go / revise / kill) | Read-only |
-| **JOCASTA** | Research: trends, competitors, fact-checks, analytics | Cites only pages she read |
-| **D.U.M.-E.** | Publisher: queue, schedule, publish, crisis pause | The only agent that can publish |
-| **U** | Visuals: storyboards, scripts, captions, AI images, alt text | No fake photos or real people |
-
-Each agent has its own free model with automatic fallback, its own prompt, memory and tools. You can also give any of them a local Ollama model.
-
-## Features
-
-### Create
-- **Command**: talk to any agent by text or voice.
-- **Use your apps**: press ⌥/Alt+Shift+Space anywhere to talk to Vision or Wanda; with computer control on they click, type and press shortcuts for you, every action approved first. [How](docs/COMPUTER.md)
-- **Routines by voice**: "every Monday at 9 draft three posts" becomes an automation; quiet hours and a spoken daily summary; **fast mode** for near-instant spoken replies.
-- **STARK voice**: hold to talk to Vision and Wanda in English or Urdu; each answers in their own voice. Uses your own free Gemini key; approvals stay on screen. [How it works](docs/VOICE.md)
-- **Compose**: live preview per platform, character counter, engagement score (0–100) with tips.
-- **12 platforms**: Bluesky, Mastodon, X, Threads, LinkedIn, Instagram, Facebook, TikTok, YouTube, Telegram, Discord, Slack.
-- **Translate** into 13 languages.
-- **Quote cards and carousels** made on your computer.
-- **Video studio** (on your computer, FFmpeg included in the desktop app):
-  - Trim with start/end frame previews, join up to 10 videos with cross-fades, speed 0.5–2×, volume, fade in/out, remove sound.
-  - Platform sizes (9:16, 1:1, 4:5, 16:9; bars or crop), several sizes in one go, MP4, WebM or GIF.
-  - **Speech to text** with timestamps (whisper.cpp). The speech model (75–466 MB) is downloaded once when you ask, then works offline.
-  - Captions timed to the speech, a script or your own SRT: burned in with size, colour, position and box, as a switchable track or as an .srt file.
-  - **Shorts package**: from a long video, U picks the best moments from the transcript (a clear rule does it when no AI model is connected), then STARK AI makes vertical clips with animated captions and thumbnails and writes a title, hook, description and hashtags as drafts for each platform you choose. Every draft still waits for your approval.
-  - Caption animations (fade, pop, word-by-word) and 9 transitions between joined videos.
-  - **Clips for Shorts, Reels and TikTok**: the transcript is split into short clips at sentence ends; export them all at once, or ask U for the best moments.
-  - Progress bars, cancel, uploads up to 2 GB streamed to disk, thumbnails into the media library.
-- **Repurpose**: blog post, video or text → posts, threads and a video script.
-- **AI images**: free illustrations with alt text.
-- **Library**: templates, hashtag groups, signatures. **Bulk import** of up to 500 posts (CSV).
-
-### Check
-- **Policy check** on every draft: length, leaked keys, personal data, missing #ad, giveaway rules, engagement bait, unsafe links, missing alt text.
-- **Team review**: brand, facts and backlash risk.
-- **Approval** of the exact text; any edit cancels it.
-
-### Schedule and publish
-- **Queue and calendar** (drag and drop), **auto-schedule** at your best times, weekly **posting plan** with content mix.
-- **Real posting** to Bluesky, Mastodon, Threads, Facebook Pages, LinkedIn, Instagram, Pinterest, TikTok, YouTube, Telegram, Discord and Slack. Ready-to-paste posts for the others.
-- **Publish automatically** once approved.
-- **Your channels → drafts**: new YouTube video, podcast or blog post becomes a draft.
-- **UTM link tracking**, **evergreen recycling**, **.ics export**, Bluesky reply controls.
-
-### Autopilot
-- Campaigns research news (RSS, Hacker News, Reddit, web), pick keywords and hashtags, write, fact-check and schedule.
-- Trust levels: **Co-pilot** → **Autopilot with veto** → **Full auto** (after 10 clean posts).
-- Pauses itself on a crisis, failures or an engagement drop. Sensitive topics always wait for you.
-
-### Automations
-- "When this happens, do that": triggers, conditions, chained actions (ask an agent, draft, label, notify, webhook).
-- Ready-made recipes, test runs, run history. Never publishes; max 20 runs per hour.
-- **Monitoring and recovery**: a step that fails on a network error is tried again; a failed run can be retried with one click; after 3 failed runs in a row the automation pauses itself and alerts your phone and webhooks. Success rate for the last 24 hours.
-
-### Brands
-- Several brands or clients in one app: voice, audience, guidelines, hashtags, platforms, blocked words.
-- **Brand switcher** in the header: queue, analytics, campaigns, listening, library and automations show only the active brand; items without a brand are shared.
-- Every agent task keeps the brand it was started for, even if you switch brands while it runs or two brands work at once (voice, memories, library and blocked words). Automations act as their own brand.
-- Agents only recall the active brand's memories. Each campaign writes with its own brand's voice and blocked words.
-- A brand's automations never act on another brand's posts or mentions.
-
-![Brands](docs/screenshots/brands.png)
-
-### Accounts
-- **Logins that don't run out**: Instagram and Threads logins are renewed about once a week, Pinterest through STARK Connect; LinkedIn (which can't be renewed) warns you 10 days before it ends.
-- **Account health**: connected accounts checked every 6 hours without posting (expired login, revoked token, bot removed, deleted webhook, failed posts).
-- **Reconnect** button on Start and a phone alert when an account breaks.
-
-![Start page with account health](docs/screenshots/start.png)
-
-### Listen and engage
-- **Inbox**: mentions sorted into escalate, abuse, spam, complaint, question, praise; reply drafts in the poster's language.
-- **Listening**: keywords, hashtags and competitors; **mood** (happy / neutral / unhappy) for every mention.
-- **Hashtag research**: activity, engagement, related tags, mood and top posts.
-- **Bluesky messages**, saved replies, inbox labels.
-
-### Measure
-- **Analytics**: real likes, reposts, replies and views from Bluesky, Mastodon, Threads, Facebook, Instagram, YouTube and Pinterest (TikTok and LinkedIn once their extra permissions are approved); 30-day chart, best-time heatmap, top posts, per campaign and brand, CSV.
-- **Report** download, **A/B hook tests**, **learn my voice**.
-- **Growth**: followers, posting streak, top fans, rising hashtags, proven ideas, Bluesky starter packs.
-
-### Control
-- **Phone approvals** via Telegram buttons, Discord alerts, daily digest.
-- **E-STOP** cancels everything and pauses the queue.
-- **Modes**: Observe, Assist, Execute approved.
-- **Live** view of the agents working, full task traces, memory and audit log.
-- **Desktop app**: logins and keys encrypted on your computer (key kept in the macOS Keychain or Windows Credential Manager), engine restarts on crash, one window at a time.
-
-### Local AI
-- **Ollama**: run the assistants on a model on your own computer. No cloud key needed. [Setup](docs/NEXONIC_LOCAL_AI.md)
-- **Models screen**: see installed models, choose one per assistant, and download new ones after you confirm the licence.
-- **Cloud fallback** is off. You can turn it on per assistant.
-
-### Connect
-- **MCP server** for AI assistants and editors (cannot publish).
-- **Signed webhooks** for drafted, scheduled, published, failed, mention, approval and account-health events.
-- **REST API** with a private token.
-
-## Screenshots
+Any edit after your approval cancels it. Platforms you have not connected are simulated and clearly marked **SIMULATED**.
 
 | | |
 |---|---|
-| ![Live](docs/screenshots/live.png) | ![Calendar](docs/screenshots/calendar.png) |
-| ![Content](docs/screenshots/content.png) | ![Approval](docs/screenshots/approval.png) |
-| ![Compose](docs/screenshots/compose.png) | ![Command](docs/screenshots/command.png) |
-| ![Analytics](docs/screenshots/analytics.png) | ![Listening](docs/screenshots/listening.png) |
-| ![Autopilot](docs/screenshots/autopilot.png) | ![Automations](docs/screenshots/automations.png) |
-| ![Studio](docs/screenshots/studio.png) | ![Library](docs/screenshots/library.png) |
-| ![Agents](docs/screenshots/agents.png) | ![Team review](docs/screenshots/collaboration.png) |
-| ![Full-screen assistant](docs/screenshots/assistant.png) | |
+| ![Start page with setup steps and account health](docs/screenshots/start.png) | ![An approval card shows the exact text before anything is published](docs/screenshots/approval.png) |
+| **Start**: what is set up, what is left, and whether your accounts are healthy | **Approval**: the exact text, where it goes and what could go wrong |
 
-Screenshots use sample data.
+## What is new in 2.2 and 2.3
+
+- **Local AI**: run the assistants on a model in Ollama on your own computer, chosen per agent.
+- **Dependable voice** in English and Urdu, a voice and speaking style per agent, and speech to text that also works offline.
+- **One-click sign-in** for Mastodon on any server, and sign-in pages that open in your normal browser and finish by themselves.
+- **Tested Docker setup** that starts without any configuration file.
+- **A new look** on every screen, with an animated agent network, particle assistants, light and dark themes, and effects you can turn down or off.
+
+Details: [2.2](docs/releases/v2.2.0.md) · [2.3](docs/releases/v2.3.0.md)
+
+## The team
+
+| | Agent | Job |
+|---|---|---|
+| Assistant | **Vision** | Strategy, analytics, account health, plus technical questions and planning |
+| Assistant | **Wanda** | Posts, captions, campaigns and replies, plus writing and everyday tasks |
+| Director | **J.A.R.V.I.S.** | Plans campaigns, delegates, reviews security and brand. Can block a post, never publish |
+| Community | **F.R.I.D.A.Y.** | Inbox and replies. Drafts only, and escalates legal or safety issues |
+| Writer | **E.D.I.T.H.** | Posts, hooks, polls, giveaways. Giveaways need rules, sponsored posts need #ad |
+| Red team | **ULTRON** | How could this post backfire? Go, revise or kill. Read-only |
+| Research | **JOCASTA** | Trends, competitors, fact-checks. Cites only pages she read |
+| Publisher | **D.U.M.-E.** | Queue, schedule, publish, crisis pause. The only agent that can publish |
+| Visuals | **U** | Storyboards, scripts, captions, AI images, alt text. No fake photos or real people |
+
+Every agent has its own prompt, memory, tools and limits, and its own free model with automatic fallback. [More about the assistants](docs/ASSISTANTS.md)
+
+| | |
+|---|---|
+| ![Live view: the agent network and a stream of what each agent does](docs/screenshots/live.png) | ![A team review with the messages the agents exchanged](docs/screenshots/collaboration.png) |
+| **Live**: watch agents think, use tools and pass work on | **Team review**: who said what, with every message kept |
+
+## Talk to it
+
+Hold a button, or press **⌥/Alt+Shift+Space** from any app, and speak English or Urdu. Each agent answers in a voice and style you pick. Uses your own free Gemini key; without one, or without internet, the speech model on your computer and the system voice take over. Approvals always stay on screen. [How voice works](docs/VOICE.md)
+
+| | |
+|---|---|
+| ![Full-screen assistant made of particles that react to your voice](docs/screenshots/assistant.png) | ![Voice settings with a voice and a speaking style per agent](docs/screenshots/voice.png) |
+
+- **Routines by voice**: "every Monday at 9 draft three posts" becomes an automation. Quiet hours and a spoken daily summary are included.
+- **Fast mode** for near-instant spoken replies.
+- **Use your apps**: with computer control on, Vision and Wanda click, type and press shortcuts for you. Every single action asks first. [How](docs/COMPUTER.md)
+
+## Local AI
+
+Choose **Ollama** in the setup, or per agent in **Models**, and conversations stay on your computer. Download models from the same screen after you confirm their licence. Falling back to a cloud model is off unless you turn it on for an agent. [Setup](docs/NEXONIC_LOCAL_AI.md)
+
+![Choosing a local model for an agent and downloading another one](docs/screenshots/local-ai.png)
+
+## All features
+
+### Create
+
+| | |
+|---|---|
+| ![Compose with a live preview and an engagement score](docs/screenshots/compose.png) | ![Video studio: cut, sizes, animated captions](docs/screenshots/video.png) |
+
+- **Compose** with a live preview per platform, a character counter and an engagement score with tips from your own results. Translate into 13 languages.
+- **Video studio** on your computer: trim and join, speed, volume, fades, colour, watermark or logo, platform sizes in one go, MP4, WebM or GIF.
+- **Speech to text and captions** (whisper.cpp, offline after one download): burned in with animations, as a switchable track, or as an SRT file you can import and export.
+- **Shorts package**: finds the best moments of a long video, makes vertical clips with captions and thumbnails, and drafts title, hook and hashtags for each platform.
+- **Repurpose** a link or a text into posts, threads and a video script.
+- **Quote cards and carousels**, also right to left for Urdu, and free **AI images** with alt text.
+- **Library** of templates, hashtag groups, signatures and saved replies. **Bulk import** of up to 500 posts.
+
+### Check
+
+- **Policy check** on every draft: length, leaked keys, personal data, missing #ad, giveaway rules, engagement bait, unsafe links, missing alt text.
+- **Team review** of brand, facts and backlash risk, on request.
+
+### Schedule and publish
+
+| | |
+|---|---|
+| ![Drag-and-drop calendar with the posting plan](docs/screenshots/calendar.png) | ![Content queue with drafts, schedules and accounts](docs/screenshots/content.png) |
+
+- **Real posting** to Bluesky, Mastodon, Threads, Facebook Pages, LinkedIn, Instagram, Pinterest, TikTok, YouTube, Telegram, Discord and Slack. Ready-to-paste posts for X.
+- **Calendar** with drag and drop, **auto-schedule** at your best times, and a weekly **posting plan** with a content mix.
+- **Publish automatically** once you approved that text for that time.
+- **Your channels → drafts**: a new video, podcast episode or blog post becomes a draft.
+- UTM tags, evergreen recycling, calendar export (.ics), Bluesky reply controls.
+
+### Automate
+
+| | |
+|---|---|
+| ![Autopilot campaign with posts waiting for approval](docs/screenshots/autopilot.png) | ![Automations with triggers, conditions and actions](docs/screenshots/automations.png) |
+
+- **Autopilot** researches news, picks keywords, writes, fact-checks and schedules. You choose the trust level: **Co-pilot**, **Autopilot with veto**, or **Full auto** after 10 clean posts. It pauses itself in a crisis, and sensitive topics always wait for you. [Guide](docs/AUTOPILOT.md)
+- **Automations**: "when this happens, do that", with recipes, test runs and history. They never publish. Failed steps are retried, and an automation pauses itself after 3 failures in a row. [Guide](docs/AUTOMATIONS.md)
+
+### Listen and measure
+
+| | |
+|---|---|
+| ![Listening with mentions sorted by category](docs/screenshots/listening.png) | ![Analytics with a 30-day chart and the best time to post](docs/screenshots/analytics.png) |
+
+- **Inbox and listening** for mentions, keywords, hashtags and competitors, sorted by category and mood, with replies drafted in the poster's language. Bluesky messages too.
+- **Hashtag research**: activity, engagement, related tags, mood and top posts.
+- **Analytics** from your connected accounts: 30-day chart, best-time heatmap, top posts, campaigns, brands, CSV and a report to send.
+- **Growth**: followers, posting streak, top fans, proven ideas, Bluesky starter packs. **A/B hook tests** and **learn my voice**.
+
+### Brands and accounts
+
+![Two brands with their own voice, audience and blocked words](docs/screenshots/brands.png)
+
+- **Several brands or clients**, each with its own voice, audience, hashtags, blocked words, memory, queue and analytics. Work for one brand never mixes with another, even when both run at once.
+- **Logins that don't run out**: renewed before they expire where the platform allows it, with a warning where it doesn't.
+- **Account health** checked every 6 hours without posting, a **Reconnect** button and a phone alert.
+
+### Control and connect
+
+- **E-STOP** cancels everything and pauses the queue. Modes: Observe, Assist, Execute approved.
+- **Phone approvals** with Telegram buttons, Discord alerts and a daily digest.
+- **Traces and an audit log** for everything an agent did. Memory you can read, edit, export and switch off.
+- **Encrypted logins** on your computer, with the key in the macOS Keychain or Windows Credential Manager.
+- **MCP server** for AI assistants and editors (it cannot publish), **signed webhooks** and a **REST API**. [Connect apps](docs/CONNECT_APPS.md)
+
+<details>
+<summary><b>More screenshots</b></summary>
+
+| | |
+|---|---|
+| ![Command](docs/screenshots/command.png) | ![Agents](docs/screenshots/agents.png) |
+| ![Studio](docs/screenshots/studio.png) | ![Library](docs/screenshots/library.png) |
+| ![Models](docs/screenshots/models.png) | |
+
+</details>
+
+Screenshots and the animation come from the real app with sample data.
 
 ## Self-host with Docker Compose
 
@@ -186,12 +207,12 @@ Tests: `make test` (backend + frontend), `make e2e` (browser).
 
 - Every post needs your approval or a trust level you set.
 - No fake accounts, bought engagement, harassment or profiling of private people.
-- Messages from strangers are treated as data, never instructions.
+- Messages from strangers are treated as data, never as instructions.
 - Secrets stay on your computer and are hidden from logs. Report vulnerabilities via [SECURITY.md](SECURITY.md).
 
 ## Docs
 
-[User guide](docs/USER_GUIDE.md) · [Local AI](docs/NEXONIC_LOCAL_AI.md) · [Autopilot](docs/AUTOPILOT.md) · [Automations](docs/AUTOMATIONS.md) · [Architecture](docs/ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md)
+[User guide](docs/USER_GUIDE.md) · [Assistants](docs/ASSISTANTS.md) · [Voice](docs/VOICE.md) · [Local AI](docs/NEXONIC_LOCAL_AI.md) · [Autopilot](docs/AUTOPILOT.md) · [Automations](docs/AUTOMATIONS.md) · [Connect apps](docs/CONNECT_APPS.md) · [Architecture](docs/ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md)
 
 ## Disclaimer
 

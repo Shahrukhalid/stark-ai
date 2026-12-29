@@ -91,6 +91,8 @@ export function GrowthView({ talkTo }: { talkTo: (agentId: string, text?: string
       const r = await client.post<{ saved: number }>("/api/growth/snapshot");
       notify(r.saved ? "success" : "warn", r.saved ? "Follower counts updated." : "Connect Bluesky or Mastodon in Content to track followers.");
       load();
+    } catch (e: any) {
+      notify("error", e.message);
     } finally {
       setBusy(false);
     }

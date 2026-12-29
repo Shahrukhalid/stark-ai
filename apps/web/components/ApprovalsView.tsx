@@ -8,7 +8,7 @@ import { Empty, Section } from "./ui";
 import { errorText } from "@/lib/errors";
 
 export function ApprovalsView({ openTask }: { openTask: (id: string) => void }) {
-  const { approvals, client } = useStark();
+  const { approvals, client, eventSeq } = useStark();
   const [history, setHistory] = useState<Approval[]>([]);
   const [historyError, setHistoryError] = useState("");
 
@@ -28,7 +28,7 @@ export function ApprovalsView({ openTask }: { openTask: (id: string) => void }) 
     return () => {
       live = false;
     };
-  }, [client, approvals.length]);
+  }, [client, approvals.length, eventSeq.approval]);
 
   return (
     <div className="grid gap-4 [&>*]:min-w-0 xl:grid-cols-[1fr_420px]">

@@ -54,6 +54,9 @@ export function CommandPalette({ open, onClose, actions, onAsk }: { open: boolea
   }, [q, actions, onAsk]);
 
   useEffect(() => setSel(0), [q]);
+  useEffect(() => {
+    if (open) document.querySelector('#palette-list [aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+  }, [open, sel]);
   if (!open) return null;
 
   const go = (a?: PaletteAction) => {
@@ -78,7 +81,7 @@ export function CommandPalette({ open, onClose, actions, onAsk }: { open: boolea
           } else if (e.key === "ArrowUp") {
             e.preventDefault();
             setSel((s) => Math.max(0, s - 1));
-          } else if (e.key === "Enter") {
+          } else if (e.key === "Enter" && !e.nativeEvent.isComposing) {
             e.preventDefault();
             go(list[sel]);
           }

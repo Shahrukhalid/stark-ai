@@ -20,9 +20,9 @@ interface Line {
   tone: "info" | "ok" | "warn" | "bad" | "think";
 }
 
-function describe(ev: StarkEvent, i: number): Line | null {
+function describe(ev: StarkEvent): Line | null {
   const d = ev.data || {};
-  const key = `${ev.ts}-${i}-${ev.type}`;
+  const key = String(ev.seq);
   switch (ev.type) {
     case "task.created":
       return { key, ts: ev.ts, agent: d.agent_id, icon: Zap, tag: "TASK", text: `New task: ${String(d.instruction || "").slice(0, 160)}`, tone: "info" };
@@ -176,9 +176,9 @@ export function LiveView({ openTask }: { openTask: (id: string) => void }) {
 
   const lines = useMemo(() => {
     const out: Line[] = [];
-    frozen.forEach((ev, i) => {
+    frozen.forEach((ev) => {
       if (!STREAM_TYPES.has(ev.type)) return;
-      const l = describe(ev, i);
+      const l = describe(ev);
       if (l && (filter === "all" || l.agent === filter)) out.push(l);
     });
     return out.reverse().slice(0, 80);
@@ -188,12 +188,11 @@ export function LiveView({ openTask }: { openTask: (id: string) => void }) {
   const flows = useMemo(
     () =>
       events
-        .map((ev, i) => ({ ev, i }))
-        .filter(({ ev }) => (ev.type === "message" || ev.type === "task.created") && now - new Date(ev.ts).getTime() < 6000)
-        .map(({ ev, i }) =>
+        .filter((ev) => (ev.type === "message" || ev.type === "task.created") && now - new Date(ev.ts).getTime() < 6000)
+        .map((ev) =>
           ev.type === "message"
-            ? { id: `${ev.ts}-${i}`, from: String(ev.data.sender), to: String(ev.data.recipient) }
-            : { id: `${ev.ts}-${i}`, from: String(ev.data.requested_by === "user" ? "user" : ev.data.requested_by || "user"), to: String(ev.data.agent_id) },
+            ? { id: String(ev.seq), from: String(ev.data.sender), to: String(ev.data.recipient) }
+            : { id: String(ev.seq), from: String(ev.data.requested_by === "user" ? "user" : ev.data.requested_by || "user"), to: String(ev.data.agent_id) },
         )
         .slice(-24),
     [events, now],
