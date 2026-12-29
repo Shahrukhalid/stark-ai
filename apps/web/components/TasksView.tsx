@@ -31,6 +31,8 @@ export function TasksView({ focus, setFocus }: { focus: string | null; setFocus:
       const d = await client.get<Detail>(`/api/tasks/${focus}`);
       if (id === reqId.current) setDetail(d);
     } catch (e: any) {
+      if (id !== reqId.current) return;
+      setDetail((d) => (d?.tree.some((t) => t.id === focus) ? d : null)); // never show another task's details
       notify("error", e.message);
     }
   }, [client, focus, notify]);
@@ -40,15 +42,27 @@ export function TasksView({ focus, setFocus }: { focus: string | null; setFocus:
   }, [load]);
 
   // refresh the open task when real events for its tree arrive
-  const last = events[events.length - 1];
+  const seen = useRef(0);
+  const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const loadRef = useRef(load);
+  loadRef.current = load;
   useEffect(() => {
-    if (!detail || !last) return;
+    const fresh = events.filter((e) => e.seq > seen.current);
+    if (fresh.length) seen.current = fresh[fresh.length - 1].seq;
+    if (!detail || pending.current) return;
     const ids = new Set(detail.tree.map((t) => t.id));
-    if (ids.has(last.data.task_id) || ids.has(last.data.id) || last.data.root_id === detail.task.root_id) {
-      const t = setTimeout(load, 300);
-      return () => clearTimeout(t);
-    }
-  }, [last]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!fresh.some((e) => ids.has(e.data.task_id) || ids.has(e.data.id) || e.data.root_id === detail.task.root_id)) return;
+    pending.current = setTimeout(() => {
+      pending.current = null;
+      loadRef.current();
+    }, 300);
+  }, [events, detail]);
+  useEffect(
+    () => () => {
+      if (pending.current) clearTimeout(pending.current);
+    },
+    [],
+  );
 
   const agentOf = (id: string) => agents.find((a) => a.id === id);
   const root = detail?.tree.find((t) => !t.parent_id) || detail?.task;

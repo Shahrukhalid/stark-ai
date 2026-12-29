@@ -3,7 +3,9 @@
 import { Download, ExternalLink, FileText, FlaskConical, Heart, Recycle, Trophy, MessageCircle, RefreshCw, Repeat2, TrendingUp } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { bestSlots, daily, experiments, groupBy, heatmap, toCsv, type GroupStat } from "@/lib/analytics";
+import { saveBlob } from "@/lib/download";
 import { useStark } from "@/lib/store";
+import { localInput } from "@/lib/time";
 import type { AnalyticsReport } from "@/lib/types";
 import { Empty, Section, timeAgo } from "./ui";
 
@@ -137,11 +139,7 @@ export function AnalyticsView() {
 
   function exportCsv() {
     const blob = new Blob([toCsv(posts)], { type: "text/csv;charset=utf-8" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = "stark-analytics.csv";
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    saveBlob(blob, "stark-analytics.csv");
   }
 
   /** A self-contained HTML report to send to a client or a boss (open it and print to PDF if needed). */
@@ -155,11 +153,7 @@ ${slots[0] ? `<p><b>Best time to post so far:</b> ${esc(slots[0].label)} (your t
 <h2>Top posts</h2><table><tr><th>#</th><th>Post</th><th>Platform</th><th>♥</th><th>⟲</th><th>💬</th></tr>${top.map((p, i) => `<tr><td>${i + 1}</td><td>${esc(p.text)}</td><td>${esc(p.platform)}</td><td>${p.engagement?.likes ?? 0}</td><td>${p.engagement?.reposts ?? 0}</td><td>${p.engagement?.replies ?? 0}</td></tr>`).join("")}</table>
 <h2>Last 30 days</h2><table><tr><th>Day</th><th>Posts</th><th>Likes</th><th>Reposts</th><th>Replies</th></tr>${points.filter((d) => d.posts || d.likes).map((d) => `<tr><td>${esc(d.date.toLocaleDateString())}</td><td>${d.posts}</td><td>${d.likes}</td><td>${d.reposts}</td><td>${d.replies}</td></tr>`).join("")}</table>
 </body></html>`;
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
-    a.download = `social-report-${new Date().toISOString().slice(0, 10)}.html`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    saveBlob(new Blob([html], { type: "text/html;charset=utf-8" }), `social-report-${localInput(new Date()).slice(0, 10)}.html`);
   }
 
   async function toggleEvergreen(id: string, on: boolean) {

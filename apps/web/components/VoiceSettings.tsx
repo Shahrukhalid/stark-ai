@@ -30,10 +30,14 @@ export function VoiceSettings() {
     try {
       const d = await client.get<VoiceDiagnostics>("/api/voice/diagnostics");
       const extra: { browserMics?: string[]; peak?: number; micError?: string } = {};
-      if (!d.desktop && navigator.mediaDevices?.getUserMedia) {
+      if (!d.desktop && !navigator.mediaDevices?.getUserMedia) {
+        extra.micError = "This page can't use the microphone. Browsers allow it only on https:// or localhost addresses.";
+      } else if (!d.desktop) {
+        let stream: MediaStream | null = null;
+        let ctx: AudioContext | null = null;
         try {
-          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          const ctx = new AudioContext();
+          stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          ctx = new AudioContext();
           const an = ctx.createAnalyser();
           ctx.createMediaStreamSource(stream).connect(an);
           const buf = new Float32Array(an.fftSize);
@@ -44,12 +48,13 @@ export function VoiceSettings() {
             for (const v of buf) peak = Math.max(peak, Math.abs(v));
             await new Promise((r) => setTimeout(r, 50));
           }
-          stream.getTracks().forEach((t) => t.stop());
-          await ctx.close();
           extra.peak = peak;
           extra.browserMics = (await navigator.mediaDevices.enumerateDevices()).filter((x) => x.kind === "audioinput").map((x) => x.label || "Microphone");
         } catch (e) {
           extra.micError = micErrorText(e);
+        } finally {
+          stream?.getTracks().forEach((t) => t.stop()); // never leave the microphone on
+          await ctx?.close().catch(() => undefined);
         }
       }
       setDiag({ ...d, ...extra });
@@ -85,7 +90,7 @@ export function VoiceSettings() {
     setBusy("save");
     try {
       await client.put("/api/desktop/settings", {
-        values: { GEMINI_API_KEY: key, STARK_VOICE_ENGINE: engine === "gemini" ? "" : engine, STARK_VOICE_LANGUAGE: language === "auto" ? "" : language, STARK_VOICE_URDU_SCRIPT: script === "urdu" ? "" : script, STARK_VOICE_FAST: fast ? "true" : "" },
+        values: { ...(key ? { GEMINI_API_KEY: key } : {}), STARK_VOICE_ENGINE: engine === "gemini" ? "" : engine, STARK_VOICE_LANGUAGE: language === "auto" ? "" : language, STARK_VOICE_URDU_SCRIPT: script === "urdu" ? "" : script, STARK_VOICE_FAST: fast ? "true" : "" },
         restart: true,
       });
       notify("success", "Saved. STARK AI is restarting with the new voice settings.");

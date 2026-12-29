@@ -29,6 +29,8 @@ export function PlanEditor({ items }: { items: ContentItem[] }) {
     );
 
   if (!plan) return null;
+  const hasCat = plan.categories.some((c) => c.name.toLowerCase() === cat.trim().toLowerCase());
+  const hasSlot = plan.slots.some((s) => s.weekday === slot.weekday && s.time === slot.time);
   const upcoming = items.filter((i) => i.status === "scheduled" || i.status === "draft");
   const total = upcoming.filter((i) => i.category).length || 1;
 
@@ -68,7 +70,8 @@ export function PlanEditor({ items }: { items: ContentItem[] }) {
         <input className="input !py-1 text-xs" aria-label="New category" placeholder="New category" value={cat} onChange={(e) => setCat(e.target.value)} />
         <button
           className="btn !py-1 text-xs"
-          disabled={!cat.trim()}
+          disabled={!cat.trim() || hasCat}
+          aria-label="Add category"
           onClick={() => {
             setPlan({ ...plan, categories: [...plan.categories, { name: cat.trim(), share: 10, color: ["#22d3ee", "#a78bfa", "#f472b6", "#34d399", "#fbbf24"][plan.categories.length % 5] }] });
             setCat("");
@@ -98,7 +101,7 @@ export function PlanEditor({ items }: { items: ContentItem[] }) {
           ))}
         </select>
         <input type="time" className="input !w-auto !py-1 text-xs" aria-label="Slot time" value={slot.time} onChange={(e) => setSlot({ ...slot, time: e.target.value })} />
-        <button className="btn !py-1 text-xs" onClick={() => setPlan({ ...plan, slots: [...plan.slots, slot] })} aria-label="Add time slot">
+        <button className="btn !py-1 text-xs" disabled={!slot.time || hasSlot} onClick={() => setPlan({ ...plan, slots: [...plan.slots, slot] })} aria-label="Add time slot">
           <Plus size={12} />
         </button>
       </div>

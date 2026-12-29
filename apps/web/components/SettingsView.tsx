@@ -16,7 +16,6 @@ const MODES = [
   { id: "observe", title: "Observe", text: "Read-only. Every write, publish or memory-write action is denied." },
   { id: "assist", title: "Assist (default)", text: "Agents read freely and draft changes; every change waits in the approval queue." },
   { id: "execute_approved", title: "Execute approved", text: "Reversible file changes inside scopes you grant below run without asking. Publishing, sensitive and destructive actions still always need approval." },
-  { id: "scheduled", title: "Scheduled automation (planned)", text: "The scheduler is not implemented yet; selecting it behaves like Assist." },
 ];
 
 /** Desktop app: update notice and startup diagnostics. */
@@ -134,7 +133,7 @@ export function SettingsView({ onSignOut }: { onSignOut: () => void }) {
         <div className="space-y-2">
           {MODES.map((m) => (
             <label key={m.id} className={`flex cursor-pointer gap-3 rounded-lg border p-3 ${status?.mode === m.id ? "border-cyan-400/60 bg-cyan-400/5" : "border-[var(--color-line)]"}`}>
-              <input type="radio" name="mode" checked={status?.mode === m.id} onChange={() => client.post("/api/settings/mode", { mode: m.id }).then(refresh).catch((e) => notify("error", e.message))} />
+              <input type="radio" name="mode" checked={status?.mode === m.id || (m.id === "assist" && status?.mode === "scheduled")} onChange={() => client.post("/api/settings/mode", { mode: m.id }).then(refresh).catch((e) => notify("error", e.message))} />
               <span>
                 <span className="font-medium">{m.title}</span>
                 <span className="block text-xs text-[var(--color-mute)]">{m.text}</span>
@@ -195,7 +194,7 @@ export function SettingsView({ onSignOut }: { onSignOut: () => void }) {
 
       <Section title="Model configuration">
         <p className="mb-2 text-xs text-[var(--color-mute)]">
-          All agents run on free OpenRouter models. Each agent has a tier (deep / balanced / fast); the Models panel shows which free models serve each tier and lets you ping them. Pin a model with <code className="font-mono">OPENROUTER_MODEL</code> in <code className="font-mono">.env</code> or <code className="font-mono">[model] model</code> in <code className="font-mono">agents/&lt;id&gt;/agent.toml</code>.
+          Agents use free OpenRouter models unless you choose a local Ollama model for them in Models or allow paid models in setup. Each agent has a tier (deep / balanced / fast); the Models panel shows which free models serve each tier and lets you ping them. Pin a model with <code className="font-mono">OPENROUTER_MODEL</code> in <code className="font-mono">.env</code> or <code className="font-mono">[model] model</code> in <code className="font-mono">agents/&lt;id&gt;/agent.toml</code>.
         </p>
         <table className="w-full table-fixed text-left text-xs">
           <tbody>

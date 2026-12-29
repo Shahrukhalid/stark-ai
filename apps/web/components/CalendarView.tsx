@@ -4,12 +4,12 @@ import { CalendarDays, ChevronLeft, ChevronRight, GripVertical, Sparkles, WandSp
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { bestSlots, nextSlots } from "@/lib/analytics";
 import { useStark } from "@/lib/store";
+import { dropTime } from "@/lib/time";
 import type { AnalyticsReport, ContentItem } from "@/lib/types";
 import { PlanEditor } from "./PlanEditor";
 import { Section } from "./ui";
 
 const PLATFORM_COLOR: Record<string, string> = { bluesky: "#38bdf8", mastodon: "#a78bfa", x: "#e5e7eb", linkedin: "#60a5fa", instagram: "#f472b6", tiktok: "#2dd4bf", pinterest: "#f87171", youtube: "#f87171", threads: "#d4d4d8" };
-const DAY = 86400000;
 
 function startOfDay(d: Date) {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -42,9 +42,9 @@ export function CalendarView() {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => {
-    client.get<{ items: ContentItem[] }>("/api/social/queue?limit=500").then((q) => setItems(q.items)).catch(() => {});
+    client.get<{ items: ContentItem[] }>("/api/social/queue?limit=500").then((q) => setItems(q.items)).catch((e) => notify("error", e.message));
     client.get<AnalyticsReport>("/api/social/analytics").then(setReport).catch(() => {});
-  }, [client]);
+  }, [client, notify]);
   useEffect(load, [load, eventSeq.content]);
 
   const slots = useMemo(() => bestSlots(report?.posts || []), [report]);
@@ -65,7 +65,7 @@ export function CalendarView() {
 
   const days = useMemo(() => {
     if (mode === "week") {
-      const s = new Date(cursor.getTime() - ((cursor.getDay() + 6) % 7) * DAY);
+      const s = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate() - ((cursor.getDay() + 6) % 7)); // whole days: a clock change must not shift the week
       return Array.from({ length: 7 }, (_, i) => new Date(s.getFullYear(), s.getMonth(), s.getDate() + i));
     }
     const first = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
@@ -82,8 +82,8 @@ export function CalendarView() {
     setOver(null);
     if (!it) return;
     const prev = it.scheduled_for ? new Date(it.scheduled_for) : null;
-    const when = new Date(day.getFullYear(), day.getMonth(), day.getDate(), prev ? prev.getHours() : bestHour, prev ? prev.getMinutes() : 0);
-    if (when.getTime() <= Date.now()) {
+    const when = dropTime(day, prev ? prev.getHours() : bestHour, prev ? prev.getMinutes() : 0);
+    if (!when) {
       notify("warn", "Pick a day in the future.");
       return;
     }
@@ -117,7 +117,9 @@ export function CalendarView() {
       }
     }
     setBusy(false);
-    notify("success", `${ok} draft(s) placed on the calendar. Approve each one in Content to let it go out on its own.`);
+    const left = ready.length - when.length;
+    if (ok) notify("success", `${ok} draft(s) placed on the calendar. Approve each one in Content to let it go out on its own.`);
+    if (left > 0) notify("warn", `${left} draft(s) not placed: the next three weeks already have a post on every day.`);
     load();
   }
 

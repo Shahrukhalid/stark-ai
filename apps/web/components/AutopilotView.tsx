@@ -130,7 +130,7 @@ export function AutopilotView() {
       ) : (
         <ul className="grid gap-3 lg:grid-cols-2">
           {campaigns.map((c) => (
-            <CampaignCard key={c.id} c={c} onOpen={() => setOpen(c.id)} onChange={load} />
+            <CampaignCard key={c.id} c={c} halted={!!(data?.queue_paused || data?.emergency_stop)} onOpen={() => setOpen(c.id)} onChange={load} />
           ))}
         </ul>
       )}
@@ -138,7 +138,7 @@ export function AutopilotView() {
   );
 }
 
-function CampaignCard({ c, onOpen, onChange }: { c: Campaign; onOpen: () => void; onChange: () => void }) {
+function CampaignCard({ c, halted, onOpen, onChange }: { c: Campaign; halted: boolean; onOpen: () => void; onChange: () => void }) {
   const { client, notify } = useStark();
   const [busy, setBusy] = useState(false);
   const t = TRUST[c.trust_level];
@@ -177,7 +177,7 @@ function CampaignCard({ c, onOpen, onChange }: { c: Campaign; onOpen: () => void
         <button className="btn btn-primary !py-1 text-xs" onClick={onOpen}>Open</button>
         <button
           className="btn !py-1 text-xs"
-          disabled={busy || c.paused}
+          disabled={busy || c.paused || halted}
           onClick={() => act(() => client.post<RunReport>(`/api/autopilot/campaigns/${c.id}/run`), runSummary)}
         >
           <Radar size={13} /> {busy ? "Running…" : "Run now"}
@@ -255,8 +255,10 @@ function CampaignPage({ id, onBack, onEdit }: { id: string; onBack: () => void; 
       notify("success", ok(await fn()));
       setPicked(new Set());
       load();
+      return true;
     } catch (e: any) {
       notify("error", e.message);
+      return false;
     } finally {
       setBusy(false);
     }
@@ -293,7 +295,7 @@ function CampaignPage({ id, onBack, onEdit }: { id: string; onBack: () => void; 
         <button className="btn" onClick={() => onEdit(c)}><Pencil size={14} /> Settings</button>
         {confirmDelete ? (
           <span className="inline-flex gap-1">
-            <button className="btn btn-danger" onClick={() => act(() => client.del(`/api/autopilot/campaigns/${c.id}`), (r) => `Deleted; ${r.cancelled_posts} pending post(s) cancelled`).then(onBack)}>
+            <button className="btn btn-danger" onClick={() => act(() => client.del(`/api/autopilot/campaigns/${c.id}`), (r) => `Deleted; ${r.cancelled_posts} pending post(s) cancelled`).then((ok) => ok && onBack())}>
               <Trash2 size={14} /> Yes, delete
             </button>
             <button className="btn" onClick={() => setConfirmDelete(false)}>Keep</button>

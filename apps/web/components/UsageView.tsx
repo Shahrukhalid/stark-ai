@@ -12,9 +12,9 @@ interface Row {
 }
 
 export function UsageView() {
-  const { client, events, agentById } = useStark();
+  const { client, eventSeq, agentById } = useStark();
   const [data, setData] = useState<any>(null);
-  const usageEvents = events.filter((e) => e.type === "usage").length;
+  const usageEvents = eventSeq.usage ?? 0;
 
   useEffect(() => {
     client.get("/api/usage").then(setData).catch(() => {});

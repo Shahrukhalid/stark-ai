@@ -22,10 +22,12 @@ export function RoutinesSettings() {
   if (!r) return null;
 
   async function save(next: Routines) {
+    const before = r;
     setR(next);
     try {
       setR(await client.put<Routines>("/api/assistant/routines", { quiet: next.quiet, summary: next.summary }));
     } catch (e: any) {
+      setR(before); // show what is really saved
       notify("error", e.message);
     }
   }

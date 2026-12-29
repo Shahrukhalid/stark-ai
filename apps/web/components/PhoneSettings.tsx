@@ -2,6 +2,7 @@
 
 import { BellRing, Send, Smartphone } from "lucide-react";
 import { useEffect, useState } from "react";
+import { isDesktop } from "@/lib/api";
 import { useStark } from "@/lib/store";
 import { Section } from "./ui";
 
@@ -29,9 +30,9 @@ export function PhoneSettings() {
         <ol className="mt-2 list-decimal space-y-1 pl-5 text-xs text-[var(--color-mute)]">
           <li>In Telegram, talk to <span className="font-mono">@BotFather</span>, send <span className="font-mono">/newbot</span> and copy the token.</li>
           <li>Send your new bot any message, then open <span className="font-mono break-anywhere">https://api.telegram.org/bot&lt;token&gt;/getUpdates</span> and copy <span className="font-mono">chat.id</span>.</li>
-          <li>
+          {isDesktop() ? <li>Open <b>Settings → Open setup → Social accounts → Telegram</b>, paste both and press Save and start.</li> : <li>
             Add <span className="font-mono">TELEGRAM_BOT_TOKEN</span> and <span className="font-mono">TELEGRAM_CHAT_ID</span> (or <span className="font-mono">DISCORD_WEBHOOK_URL</span>) to <span className="font-mono">.env</span> and restart STARK AI.
-          </li>
+          </li>}
         </ol>
       )}
       <div className="mt-3 flex flex-wrap gap-2">

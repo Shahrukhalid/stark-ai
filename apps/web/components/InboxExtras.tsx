@@ -25,6 +25,7 @@ export function DirectMessages() {
   const [msgs, setMsgs] = useState<{ id: string; text: string; at: string; from_me: boolean }[]>([]);
   const [draft, setDraft] = useState("");
   const [saved, setSaved] = useState<Snippet[]>([]);
+  const [sending, setSending] = useState(false);
 
   const load = useCallback(() => {
     client.get<{ convos: Convo[] }>("/api/inbox/dms").then((r) => (setConvos(r.convos), setError(null)), (e) => setError(e.message));
@@ -34,11 +35,18 @@ export function DirectMessages() {
     client.get<{ snippets: Snippet[] }>("/api/library").then((r) => setSaved(r.snippets.filter((s) => s.kind === "reply"))).catch(() => {});
   }, [client, load]);
   useEffect(() => {
-    if (open) client.get<{ messages: typeof msgs }>(`/api/inbox/dms/${open.id}`).then((r) => setMsgs(r.messages), () => {});
-  }, [client, open]);
+    if (!open) return;
+    let live = true; // a slow answer for the previous conversation must not land in this one
+    setMsgs([]);
+    client.get<{ messages: typeof msgs }>(`/api/inbox/dms/${open.id}`).then((r) => live && setMsgs(r.messages), (e) => live && notify("error", e.message));
+    return () => {
+      live = false;
+    };
+  }, [client, notify, open?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function send() {
-    if (!open) return;
+    if (!open || sending || !draft.trim()) return; // a second Enter while sending would send it twice
+    setSending(true);
     try {
       await client.post(`/api/inbox/dms/${open.id}`, { text: draft });
       setMsgs((m) => [...m, { id: String(Date.now()), text: draft, at: new Date().toISOString(), from_me: true }]);
@@ -46,6 +54,8 @@ export function DirectMessages() {
       notify("success", "Message sent");
     } catch (e: any) {
       notify("error", e.message);
+    } finally {
+      setSending(false);
     }
   }
 
@@ -57,7 +67,7 @@ export function DirectMessages() {
         {convos.length === 0 && <li className="text-xs text-[var(--color-mute)]">No conversations yet.</li>}
         {convos.map((c) => (
           <li key={c.id}>
-            <button onClick={() => setOpen(c)} className={`w-full rounded-lg border p-2 text-left text-xs ${open?.id === c.id ? "border-cyan-400/50 bg-cyan-400/5" : "border-[var(--color-line)] hover:bg-white/5"}`}>
+            <button onClick={() => (setOpen(c), open?.id !== c.id && setDraft(""))} className={`w-full rounded-lg border p-2 text-left text-xs ${open?.id === c.id ? "border-cyan-400/50 bg-cyan-400/5" : "border-[var(--color-line)] hover:bg-white/5"}`}>
               <span className="flex items-center gap-2">
                 <span className="truncate font-semibold">{c.name || c.with}</span>
                 {c.unread > 0 && <span className="ml-auto rounded-full bg-cyan-400 px-1.5 text-[10px] font-bold text-black">{c.unread}</span>}
@@ -76,7 +86,7 @@ export function DirectMessages() {
             <div className="mb-2 text-sm font-semibold">{open.name || open.with} <span className="font-normal text-[var(--color-mute)]">{open.with}</span></div>
             <ol className="flex-1 space-y-1.5 overflow-y-auto">
               {msgs.map((m) => (
-                <li key={m.id} className={`max-w-[80%] rounded-xl px-3 py-1.5 text-sm ${m.from_me ? "ml-auto bg-cyan-400/15" : "bg-white/5"}`}>
+                <li key={m.id} dir="auto" className={`max-w-[80%] rounded-xl px-3 py-1.5 text-sm ${m.from_me ? "ml-auto bg-cyan-400/15" : "bg-white/5"}`}>
                   {m.text}
                 </li>
               ))}
@@ -92,8 +102,8 @@ export function DirectMessages() {
                   ))}
                 </select>
               )}
-              <input className="input min-w-0 flex-1" aria-label="Your message" placeholder="Write a reply…" value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === "Enter" && draft.trim() && send()} />
-              <button className="btn btn-primary" disabled={!draft.trim()} onClick={send}>
+              <input className="input min-w-0 flex-1" aria-label="Your message" placeholder="Write a reply…" value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && send()} dir="auto" />
+              <button className="btn btn-primary" disabled={sending || !draft.trim()} onClick={send}>
                 <Send size={14} /> Send
               </button>
             </div>
@@ -109,10 +119,11 @@ export function InboxRules() {
   const { client, notify } = useStark();
   const [rules, setRules] = useState<{ contains: string; label: string; priority: string }[]>([]);
   const [form, setForm] = useState({ contains: "", label: "", priority: "normal" });
+  const [ready, setReady] = useState(false); // never save over rules that could not be loaded
   useEffect(() => {
-    client.get<{ rules: typeof rules }>("/api/inbox/rules").then((r) => setRules(r.rules)).catch(() => {});
-  }, [client]);
-  const save = (next: typeof rules) => client.put<{ rules: typeof rules }>("/api/inbox/rules", { rules: next }).then((r) => (setRules(r.rules), notify("success", "Rules saved")), (e) => notify("error", e.message));
+    client.get<{ rules: typeof rules }>("/api/inbox/rules").then((r) => (setRules(r.rules), setReady(true))).catch((e) => notify("error", e.message));
+  }, [client, notify]);
+  const save = (next: typeof rules) => client.put<{ rules: typeof rules }>("/api/inbox/rules", { rules: next }).then((r) => (setRules(r.rules), notify("success", "Rules saved"), true), (e) => (notify("error", e.message), false));
   return (
     <Section title="Inbox rules" right={<Tags size={15} className="text-amber-300" />}>
       <p className="mb-2 text-[11px] text-[var(--color-mute)]">Add a label when a post contains certain words. Labels only: nothing is ever answered automatically.</p>
@@ -131,7 +142,7 @@ export function InboxRules() {
         <input className="input !py-1 text-xs" aria-label="Rule words" placeholder="Words, comma separated: refund, money back" value={form.contains} onChange={(e) => setForm({ ...form, contains: e.target.value })} />
         <div className="flex gap-1.5">
           <input className="input !py-1 text-xs" aria-label="Rule label" placeholder="Label: Billing" value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} />
-          <button className="btn !py-1 text-xs" disabled={!form.contains.trim() || !form.label.trim()} onClick={() => (save([...rules, form]), setForm({ contains: "", label: "", priority: "normal" }))} aria-label="Add rule">
+          <button className="btn !py-1 text-xs" disabled={!ready || !form.contains.trim() || !form.label.trim()} onClick={async () => (await save([...rules, form])) && setForm({ contains: "", label: "", priority: "normal" })} aria-label="Add rule">
             <Plus size={12} />
           </button>
         </div>
@@ -145,9 +156,10 @@ export function OwnFeeds() {
   const { client, notify } = useStark();
   const [feeds, setFeeds] = useState<{ url: string; kind: string; platforms: string[]; template: string; primed?: boolean }[]>([]);
   const [form, setForm] = useState({ kind: "youtube", url: "" });
+  const [ready, setReady] = useState(false); // never save over feeds that could not be loaded
   useEffect(() => {
-    client.get<{ feeds: typeof feeds }>("/api/feeds").then((r) => setFeeds(r.feeds)).catch(() => {});
-  }, [client]);
+    client.get<{ feeds: typeof feeds }>("/api/feeds").then((r) => (setFeeds(r.feeds), setReady(true))).catch((e) => notify("error", e.message));
+  }, [client, notify]);
   const save = (next: typeof feeds) => client.put<{ feeds: typeof feeds }>("/api/feeds", { feeds: next }).then((r) => (setFeeds(r.feeds), notify("success", "Saved. The first check only remembers what is already there."), true), (e) => (notify("error", e.message), false));
   return (
     <Section title="Your channels → drafts" right={<MessageSquareText size={15} className="text-cyan-300" />}>
@@ -170,7 +182,7 @@ export function OwnFeeds() {
           <option value="blog">Blog RSS</option>
         </select>
         <input className="input min-w-0 flex-1 !py-1 text-xs" aria-label="Feed address" placeholder={form.kind === "youtube" ? "Channel URL or id (UC…)" : "https://…/feed"} value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} />
-        <button className="btn !py-1 text-xs" disabled={!form.url.trim()} onClick={async () => (await save([...feeds, { ...form, platforms: ["bluesky", "mastodon"], template: "" }])) && setForm({ ...form, url: "" })}>
+        <button className="btn !py-1 text-xs" disabled={!ready || !form.url.trim()} onClick={async () => (await save([...feeds, { ...form, platforms: ["bluesky", "mastodon"], template: "" }])) && setForm({ ...form, url: "" })}>
           <Save size={12} /> Add feed
         </button>
         <button className="btn !py-1 text-xs" disabled={!feeds.length} onClick={() => client.post("/api/feeds/check").then((r: any) => notify(r.errors.length ? "warn" : "success", `${r.drafts.length} new draft(s)${r.errors.length ? ` · ${r.errors[0]}` : ""}`), (e) => notify("error", e.message))}>

@@ -35,9 +35,9 @@ export function AssistantFocus({
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
-      if (e.code === "Space" && !e.repeat && !typing(e.target)) {
-        e.preventDefault();
-        onTalkStart();
+      if (e.code === "Space" && !typing(e.target)) {
+        e.preventDefault(); // also for the repeats while it is held, which would scroll the page
+        if (!e.repeat && !e.ctrlKey && !e.metaKey) onTalkStart();
       }
     };
     const up = (e: KeyboardEvent) => {
@@ -54,10 +54,17 @@ export function AssistantFocus({
     };
   }, [onClose, onTalkStart, onTalkStop]);
 
+  const dialog = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    dialog.current?.focus();
+    return () => opener?.focus?.();
+  }, []);
+
   if (typeof document === "undefined") return null;
   // A portal keeps the overlay full screen even inside panels that create their own stacking context.
   return createPortal(
-    <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 overflow-y-auto bg-[#05080d]/95 p-6 backdrop-blur" role="dialog" aria-modal="true" aria-label={`${agent?.name || "Assistant"} full screen`}>
+    <div ref={dialog} tabIndex={-1} className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 overflow-y-auto bg-[#05080d]/95 p-6 outline-none backdrop-blur" role="dialog" aria-modal="true" aria-label={`${agent?.name || "Assistant"} full screen`}>
       <button type="button" className="btn absolute right-4 top-4" onClick={onClose} title="Exit full screen (Esc)">
         <Minimize2 size={14} /> Exit
       </button>

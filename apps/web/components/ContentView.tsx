@@ -3,7 +3,10 @@
 import { CalendarClock, Check, Download, Copy, ExternalLink, Link2, PauseCircle, PlayCircle, RefreshCw, Send, Sparkles, Trash2, Unlink, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useStark } from "@/lib/store";
+import { isDesktop } from "@/lib/api";
+import { saveBlob } from "@/lib/download";
 import { errorText } from "@/lib/errors";
+import { localInput } from "@/lib/time";
 import type { ContentItem, SocialAccount } from "@/lib/types";
 import { Empty, Section, timeAgo } from "./ui";
 
@@ -24,11 +27,10 @@ const STATUS_LABEL: Record<string, string> = {
   rejected: "Discarded",
 };
 
-/** local "YYYY-MM-DDTHH:mm" for a datetime-local input, one hour from now */
-function inAnHour(): string {
-  const d = new Date(Date.now() + 60 * 60 * 1000);
-  d.setSeconds(0, 0);
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+/** What the date field starts with: the time it already has, or one hour from now. */
+function suggestedTime(it: ContentItem): string {
+  const planned = it.scheduled_for ? new Date(it.scheduled_for) : null;
+  return localInput(planned && planned.getTime() > Date.now() ? planned : new Date(Date.now() + 60 * 60 * 1000));
 }
 
 /** The content queue: everything your agents drafted. You publish, schedule or discard from here. */
@@ -66,12 +68,7 @@ export function ContentView({ talkTo }: { talkTo: (agentId: string, text?: strin
   async function downloadCalendar() {
     try {
       const ics = await client.get<string>("/api/social/calendar.ics");
-      const url = URL.createObjectURL(new Blob([ics], { type: "text/calendar" }));
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "stark-schedule.ics";
-      a.click();
-      URL.revokeObjectURL(url);
+      saveBlob(new Blob([ics], { type: "text/calendar" }), "stark-schedule.ics");
       notify("success", "Calendar downloaded. Import it into your calendar app.");
     } catch (e: any) {
       notify("error", e.message);
@@ -114,7 +111,12 @@ export function ContentView({ talkTo }: { talkTo: (agentId: string, text?: strin
             </div>
           }
         >
-          {!items.length ? (
+          {!items.length && status !== "all" ? (
+            <Empty>
+              No {STATUS_LABEL[status].toLowerCase()} posts.{" "}
+              <button className="text-cyan-300 hover:underline" onClick={() => setStatus("all")}>Show all posts</button>
+            </Empty>
+          ) : !items.length ? (
             <Empty>
               No posts yet. Go to <b>Command</b> and try: &ldquo;EDITH, draft a post for Bluesky about our launch&rdquo;.
               <div className="mt-3">
@@ -140,7 +142,7 @@ export function ContentView({ talkTo }: { talkTo: (agentId: string, text?: strin
 function PostCard({ item: it, account, onChange, talkTo }: { item: ContentItem; account?: SocialAccount; onChange: () => void; talkTo: (agentId: string, text?: string) => void }) {
   const { client, notify } = useStark();
   const [mode, setMode] = useState<"none" | "publish" | "schedule">("none");
-  const [when, setWhen] = useState(inAnHour);
+  const [when, setWhen] = useState("");
   const [auto, setAuto] = useState(true);
   const [busy, setBusy] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
@@ -187,9 +189,9 @@ function PostCard({ item: it, account, onChange, talkTo }: { item: ContentItem; 
         {it.due && <span className="chip !text-cyan-300">due now</span>}
         <span className="break-anywhere ml-auto font-mono text-[var(--color-mute)]">{it.id} · by {it.created_by}</span>
       </div>
-      <p className="break-anywhere whitespace-pre-wrap text-sm">{it.text}</p>
+      <p dir="auto" className="break-anywhere whitespace-pre-wrap text-sm">{it.text}</p>
       {it.thread?.map((p, i) => (
-        <p key={i} className="break-anywhere mt-1 border-l-2 border-[var(--color-line)] pl-2 text-sm text-[var(--color-mute)]">{p}</p>
+        <p key={i} dir="auto" className="break-anywhere mt-1 border-l-2 border-[var(--color-line)] pl-2 text-sm text-[var(--color-mute)]">{p}</p>
       ))}
       {it.media?.length > 0 && (
         <ul className="mt-2 list-disc pl-5 text-xs text-[var(--color-mute)]">
@@ -226,7 +228,7 @@ function PostCard({ item: it, account, onChange, talkTo }: { item: ContentItem; 
           >
             <Send size={13} /> {live ? "Publish now" : "Publish (simulation)"}
           </button>
-          <button className="btn !py-1 text-xs" disabled={busy || failing} onClick={() => setMode("schedule")}>
+          <button className="btn !py-1 text-xs" disabled={busy || failing} onClick={() => (setWhen(suggestedTime(it)), setMode("schedule"))}>
             <CalendarClock size={13} /> Schedule
           </button>
           <button className="btn !py-1 text-xs" onClick={copy}>
@@ -299,7 +301,7 @@ function PostCard({ item: it, account, onChange, talkTo }: { item: ContentItem; 
           <div className="flex gap-2">
             <button
               className="btn btn-primary"
-              disabled={busy || !when}
+              disabled={busy || !when || Number.isNaN(new Date(when).getTime())}
               onClick={() =>
                 act(
                   () => client.post(`/api/social/items/${it.id}/schedule`, { fingerprint: it.fingerprint, when: new Date(when).toISOString(), auto }),
@@ -481,7 +483,7 @@ function AccountsPanel({ accounts, onChange }: { accounts: SocialAccount[]; onCh
                     <Unlink size={12} /> Disconnect
                   </button>
                 ) : (
-                  <span className="ml-auto">set in .env</span>
+                  <span className="ml-auto">{isDesktop() ? "set in Settings → Open setup" : "set in .env"}</span>
                 )}
               </div>
             ) : open === a.platform && a.login && waiting === a.platform && !manual ? (
@@ -530,7 +532,7 @@ function AccountsPanel({ accounts, onChange }: { accounts: SocialAccount[]; onCh
                       <button type="button" className="btn" onClick={refresh}>I&apos;ve signed in</button>
                     </>
                   )}
-                  <button type="button" className="btn" onClick={() => setOpen(null)}>Cancel</button>
+                  <button type="button" className="btn" onClick={() => { setOpen(null); setWaiting(null); }}>Cancel</button>
                 </div>
               </form>
             ) : open === a.platform ? (
@@ -575,7 +577,7 @@ function AccountsPanel({ accounts, onChange }: { accounts: SocialAccount[]; onCh
                       <ExternalLink size={13} /> Open sign-in page
                     </a>
                   )}
-                  <button type="button" className="btn" onClick={() => setOpen(null)}>Cancel</button>
+                  <button type="button" className="btn" onClick={() => { setOpen(null); setWaiting(null); }}>Cancel</button>
                 </div>
               </form>
             ) : (

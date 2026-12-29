@@ -1,5 +1,6 @@
 "use client";
 
+import { postLength } from "@/lib/textlen";
 import { Heart, MessageCircle, Repeat2, Share, ThumbsUp } from "lucide-react";
 
 const STYLE: Record<string, { name: string; accent: string; radius: string; handle: (h: string) => string }> = {
@@ -13,14 +14,17 @@ const STYLE: Record<string, { name: string; accent: string; radius: string; hand
   tiktok: { name: "TikTok", accent: "#25f4ee", radius: "10px", handle: (h) => `@${h}` },
   pinterest: { name: "Pinterest", accent: "#e60023", radius: "16px", handle: (h) => h },
   youtube: { name: "YouTube", accent: "#ff0033", radius: "10px", handle: () => "Your channel" },
+  telegram: { name: "Telegram", accent: "#2aabee", radius: "14px", handle: (h) => `t.me/${h}` },
+  discord: { name: "Discord", accent: "#5865f2", radius: "8px", handle: () => "#your-channel" },
+  slack: { name: "Slack", accent: "#36c5f0", radius: "8px", handle: () => "#your-channel" },
 };
 
 function Rich({ text, accent }: { text: string; accent: string }) {
-  const parts = text.split(/(https?:\/\/\S+|#\w+|@[\w.]+)/g);
+  const parts = text.split(/(https?:\/\/\S+|#[\p{L}\p{M}\p{N}_]+|@[\w.]+)/gu);
   return (
     <>
       {parts.map((p, i) =>
-        /^(https?:\/\/|#|@)/.test(p) ? (
+        /^(https?:\/\/|[#@][\p{L}\p{N}_])/u.test(p) ? (
           <span key={i} style={{ color: accent }}>
             {p.startsWith("http") && p.length > 32 ? `${p.slice(0, 30)}…` : p}
           </span>
@@ -40,7 +44,8 @@ export function PostPreview({ platform, text, thread = [], limit, name = "yourbr
   return (
     <div className="space-y-2">
       {(parts.length ? parts : [""]).map((t, i) => {
-        const over = limit != null && t.length > limit;
+        const n = postLength(platform, t); // counted like the policy check, so both always agree
+        const over = limit != null && n > limit;
         const shown = cut && t.length > cut && i === 0 ? t.slice(0, cut) : t;
         return (
           <div key={i} className="border border-[var(--color-line)] bg-[var(--color-panel)] p-3 text-sm" style={{ borderRadius: st.radius }}>
@@ -55,7 +60,7 @@ export function PostPreview({ platform, text, thread = [], limit, name = "yourbr
                 {parts.length > 1 ? ` · ${i + 1}/${parts.length}` : ""}
               </span>
             </div>
-            <p className={`break-anywhere whitespace-pre-wrap ${t ? "" : "italic text-[var(--color-mute)]"}`}>
+            <p dir="auto" className={`break-anywhere whitespace-pre-wrap ${t ? "" : "italic text-[var(--color-mute)]"}`}>
               {t ? <Rich text={shown} accent={st.accent} /> : "Your post appears here…"}
               {cut && t.length > cut && i === 0 && <span className="text-[var(--color-mute)]">… see more</span>}
             </p>
@@ -66,7 +71,7 @@ export function PostPreview({ platform, text, thread = [], limit, name = "yourbr
               <Share size={14} />
               {limit != null && (
                 <span className={`ml-auto font-mono text-[11px] ${over ? "text-red-300" : ""}`}>
-                  {t.length}/{limit}
+                  {n}/{limit}
                 </span>
               )}
             </div>

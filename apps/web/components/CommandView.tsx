@@ -54,15 +54,30 @@ function CoreOrb({ agent, state, speaking, level, onFull }: { agent?: Agent; sta
   );
 }
 
-export function CommandView({ agentId, setAgentId, openTask, prefill = "" }: { agentId: string; setAgentId: (id: string) => void; openTask: (id: string) => void; prefill?: string }) {
+/** The open conversation and the running task of every agent. Shell keeps it while other views are open. */
+export interface ChatState {
+  conversations: Record<string, string | null>;
+  active: Record<string, string | null>;
+}
+
+export function CommandView({ agentId, setAgentId, openTask, prefill = "", chat, setChat }: { agentId: string; setAgentId: (id: string) => void; openTask: (id: string) => void; prefill?: string; chat: ChatState; setChat: React.Dispatch<React.SetStateAction<ChatState>> }) {
   const { agents, client, notify, events, tasks, approvals, status, listeningAgent, setListeningAgent } = useStark();
   const agent = agents.find((a) => a.id === agentId);
-  const [conversations, setConversations] = useState<Record<string, string | null>>({});
+  const { conversations } = chat;
   const conversationId = conversations[agentId] ?? null;
+  const activeTask = chat.active[agentId] ?? null; // per agent: one agent's live trace never shows under another
+  /** Tasks started from this screen whose reply has not been read aloud yet. */
+  const watched = useRef(new Set<string>());
+  const started = useCallback(
+    (task: Task) => {
+      watched.current.add(task.id);
+      setChat((c) => ({ conversations: { ...c.conversations, [task.agent_id]: task.conversation_id }, active: { ...c.active, [task.agent_id]: task.id } }));
+    },
+    [setChat],
+  );
   const [turns, setTurns] = useState<Turn[]>([]);
   const [input, setInput] = useState(prefill);
   const [partial, setPartial] = useState("");
-  const [activeTask, setActiveTask] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [handoffOpen, setHandoffOpen] = useState(false);
   const [handoffContext, setHandoffContext] = useState("");
@@ -72,7 +87,6 @@ export function CommandView({ agentId, setAgentId, openTask, prefill = "" }: { a
   const [pttActive, setPttActive] = useState(false);
   const recRef = useRef<Recognizer | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const spokenFor = useRef<string | null>(null);
   const [vstatus, setVstatus] = useState<VoiceStatus | null>(null);
   const [speaking, setSpeaking] = useState(false);
   const [level, setLevel] = useState(0);
@@ -153,26 +167,30 @@ export function CommandView({ agentId, setAgentId, openTask, prefill = "" }: { a
   useEffect(() => {
     if (!rootTask || !TERMINAL.has(rootTask.status)) return;
     if (rootTask.conversation_id === conversationId) loadTurns(rootTask.conversation_id);
-    if (speakReplies && spokenFor.current !== rootTask.id && rootTask.status === "completed" && rootTask.result) {
-      spokenFor.current = rootTask.id;
-      say(rootTask.agent_id, rootTask.result);
-    }
   }, [rootTask?.status, rootTask?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Voice never approves: say once that an approval is waiting on screen.
-  const askedFor = useRef<string | null>(null);
+  const askedFor = useRef(new Set<string>());
   useEffect(() => {
-    if (!speakReplies || !rootTask || rootTask.status !== "waiting_approval" || askedFor.current === rootTask.id) return;
-    askedFor.current = rootTask.id;
-    say(rootTask.agent_id, isUrdu(rootTask.instruction) ? "اس کام کے لیے اسکرین پر آپ کی منظوری چاہیے۔" : "This needs your approval on screen.");
-  }, [rootTask?.status, rootTask?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+    for (const t of tasks) {
+      if (!watched.current.has(t.id)) continue;
+      if (t.status === "waiting_approval" && !askedFor.current.has(t.id)) {
+        askedFor.current.add(t.id);
+        if (speakReplies) say(t.agent_id, isUrdu(t.instruction) ? "اس کام کے لیے اسکرین پر آپ کی منظوری چاہیے۔" : "This needs your approval on screen.");
+      } else if (TERMINAL.has(t.status)) {
+        // Each reply is read once, also when another agent is open by then; switching agents never repeats an old one.
+        watched.current.delete(t.id);
+        if (speakReplies && t.status === "completed" && t.result) say(t.agent_id, t.result);
+      }
+    }
+  }, [tasks]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   }, [turns.length, trace.length, taskApprovals.length]);
 
   const send = useCallback(
-    async (raw: string) => {
+    async (raw: string, spoken = false) => {
       const text = raw.trim();
       if (!text) return;
       setSending(true);
@@ -183,17 +201,16 @@ export function CommandView({ agentId, setAgentId, openTask, prefill = "" }: { a
         const conv = addressed && addressed !== agentId ? conversations[addressed] ?? null : conversationId;
         const task = await client.post<Task>("/api/chat", { message: text, agent_id: target, conversation_id: conv });
         if (task.agent_id !== agentId) setAgentId(task.agent_id);
-        setConversations((c) => ({ ...c, [task.agent_id]: task.conversation_id }));
-        setActiveTask(task.id);
+        started(task);
         setTurns((t) => (task.agent_id === agentId ? [...t, { id: -Date.now(), conversation_id: task.conversation_id!, role: "user", agent_id: task.agent_id, content: task.instruction, task_id: task.id, created_at: new Date().toISOString() }] : t));
-        setInput("");
+        if (!spoken) setInput(""); // talking must not delete what is half typed
       } catch (e: any) {
         notify("error", e.message);
       } finally {
         setSending(false);
       }
     },
-    [agentId, client, conversationId, conversations, hush, notify, setAgentId],
+    [agentId, client, conversationId, conversations, hush, notify, setAgentId, started],
   );
 
   // always call the latest send (with the current agent and conversation) from long-lived recognizers
@@ -242,7 +259,7 @@ export function CommandView({ agentId, setAgentId, openTask, prefill = "" }: { a
       onPartial: setPartial,
       onFinal: (t) => {
         setPartial("");
-        sendRef.current(t);
+        sendRef.current(t, true);
       },
       onState: (on) => {
         if (!on) ptt.current = "idle";
@@ -268,11 +285,24 @@ export function CommandView({ agentId, setAgentId, openTask, prefill = "" }: { a
     setPartial("…");
     voiceListenStop(client, vstatus)
       .then((t) => {
-        if (t) sendRef.current(t);
+        if (t) sendRef.current(t, true);
       })
       .catch((e: any) => notify("error", e.message))
       .finally(() => setPartial(""));
   }, [agentId, client, engineVoice, notify, setListeningAgent, vstatus]);
+
+  // Leaving Command while holding the button must not leave the microphone on.
+  const leave = useRef(() => {});
+  leave.current = () => {
+    if (speakTimer.current) clearTimeout(speakTimer.current);
+    if (ptt.current !== "on") return;
+    ptt.current = "idle";
+    setListeningAgent(null);
+    if (vstatus?.fast) liveTalk(client, agentId, false).catch(() => undefined);
+    else if (engineVoice && vstatus) voiceListenCancel(client, vstatus);
+    else recRef.current?.stop();
+  };
+  useEffect(() => () => leave.current(), []);
 
   // Losing the window while holding (Alt+Tab, a system dialog) would otherwise keep recording forever.
   useEffect(() => {
@@ -307,7 +337,7 @@ export function CommandView({ agentId, setAgentId, openTask, prefill = "" }: { a
       onFinal: (t) => {
         setPartial("");
         if (isSpeaking()) return; // the microphone heard our own spoken reply, not the user
-        if (detectWake(t)) sendRef.current(t); // only utterances that start with an agent name are sent
+        if (detectWake(t)) sendRef.current(t, true); // only utterances that start with an agent name are sent
       },
       onState: (on) => setListeningAgent(on ? "wake" : null),
       onError: (m) => notify("error", m),
@@ -343,18 +373,34 @@ export function CommandView({ agentId, setAgentId, openTask, prefill = "" }: { a
 
   // Fast mode: show what was heard and what the assistant is saying as it happens.
   const [liveReply, setLiveReply] = useState("");
-  const seenLive = useRef(0);
+  const seenLive = useRef(events.at(-1)?.seq ?? 0); // by number: the list itself only keeps the newest events
+  const clearLive = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (clearLive.current) clearTimeout(clearLive.current);
+    },
+    [],
+  );
   useEffect(() => {
-    const fresh = events.slice(seenLive.current);
-    seenLive.current = events.length;
+    const fresh = events.filter((e) => e.seq > seenLive.current);
+    if (fresh.length) seenLive.current = fresh[fresh.length - 1].seq;
     for (const ev of fresh) {
       if (ev.type !== "voice.live" || ev.data.agent_id !== agentId) continue;
       if (ev.data.role === "user") setPartial((p) => (p === "…" ? "" : p) + ev.data.text);
       else if (ev.data.done) {
         setPartial("");
-        setTimeout(() => setLiveReply(""), 6000);
+        if (clearLive.current) clearTimeout(clearLive.current);
+        clearLive.current = setTimeout(() => {
+          clearLive.current = null;
+          setLiveReply("");
+        }, 6000);
       } else {
-        setLiveReply((r) => r + ev.data.text);
+        if (clearLive.current) {
+          // a new reply starts before the last one was cleared
+          clearTimeout(clearLive.current);
+          clearLive.current = null;
+          setLiveReply(ev.data.text);
+        } else setLiveReply((r) => r + ev.data.text);
         setSpeaking(true);
       }
     }
@@ -495,8 +541,7 @@ export function CommandView({ agentId, setAgentId, openTask, prefill = "" }: { a
           <button
             className="btn"
             onClick={() => {
-              setConversations((c) => ({ ...c, [agentId]: null }));
-              setActiveTask(null);
+              setChat((c) => ({ conversations: { ...c.conversations, [agentId]: null }, active: { ...c.active, [agentId]: null } }));
             }}
           >
             <Plus size={14} /> New
@@ -515,8 +560,7 @@ export function CommandView({ agentId, setAgentId, openTask, prefill = "" }: { a
               try {
                 const task = await client.post<Task>(`/api/conversations/${conversationId}/handoff`, {agent_id:handoffTarget,context:handoffContext});
                 setAgentId(task.agent_id);
-                setConversations(c=>({...c,[task.agent_id]:task.conversation_id}));
-                setActiveTask(task.id);
+                started(task);
                 setTurns([]);
                 setHandoffOpen(false);
                 setHandoffContext("");
@@ -576,7 +620,7 @@ export function CommandView({ agentId, setAgentId, openTask, prefill = "" }: { a
               </div>
               <ol className="space-y-1.5 font-mono text-[11.5px]">
                 {trace.length === 0 && <li className="text-[var(--color-mute)]">waiting for the model…</li>}
-                {trace.map((e, i) => {
+                {trace.map((e) => {
                   const who = agents.find((a) => a.id === (e.data.agent_id || e.data.sender));
                   const tag = (
                     <span style={{ color: who?.color }} className="mr-1.5">
@@ -585,32 +629,32 @@ export function CommandView({ agentId, setAgentId, openTask, prefill = "" }: { a
                   );
                   if (e.type === "tool.call")
                     return (
-                      <li key={i}>
+                      <li key={e.seq}>
                         {tag}→ {e.data.tool} <span className="text-[var(--color-mute)]">[{e.data.verdict}]</span>
                       </li>
                     );
                   if (e.type === "tool.result")
                     return (
-                      <li key={i} className={e.data.ok ? "text-emerald-300/80" : "text-red-300/80"}>
+                      <li key={e.seq} className={e.data.ok ? "text-emerald-300/80" : "text-red-300/80"}>
                         {tag}← {e.data.summary} {e.data.simulated && <span className="chip !text-amber-300">SIMULATED</span>}
                       </li>
                     );
                   if (e.type === "task.thought")
                     return (
-                      <li key={i} className="text-[var(--color-ink)]/80">
+                      <li key={e.seq} className="text-[var(--color-ink)]/80">
                         {tag}
                         {String(e.data.text).slice(0, 220)}
                       </li>
                     );
                   if (e.type === "message")
                     return (
-                      <li key={i} className="text-fuchsia-300/80">
+                      <li key={e.seq} className="text-fuchsia-300/80">
                         ✉ {e.data.sender} → {e.data.recipient}: {e.data.type}
                       </li>
                     );
                   if (e.type === "task.retry")
                     return (
-                      <li key={i} className="text-amber-300/80">
+                      <li key={e.seq} className="text-amber-300/80">
                         retry #{e.data.attempt}: {e.data.error}
                       </li>
                     );

@@ -157,6 +157,8 @@ export interface SystemStatus {
 }
 
 export interface StarkEvent {
+  /** Position in this page's stream. The list only keeps the newest events, so never count by array index. */
+  seq: number;
   type: string;
   ts: string;
   data: Record<string, any>;

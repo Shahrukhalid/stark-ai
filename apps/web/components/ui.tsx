@@ -1,5 +1,8 @@
 "use client";
 
+import { Trash2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { timeAgo } from "@/lib/time";
 import type { AgentState } from "@/lib/types";
 
 /** Original geometric glyphs for each agent (no Marvel artwork). */
@@ -134,15 +137,7 @@ export function Empty({ children }: { children: React.ReactNode }) {
   return <div className="py-10 text-center text-sm text-[var(--color-mute)]">{children}</div>;
 }
 
-export function timeAgo(iso: string | null | undefined): string {
-  if (!iso) return "";
-  const d = (Date.now() - new Date(iso).getTime()) / 1000;
-  if (d < 5) return "just now";
-  if (d < 60) return `${Math.floor(d)}s ago`;
-  if (d < 3600) return `${Math.floor(d / 60)}m ago`;
-  if (d < 86400) return `${Math.floor(d / 3600)}h ago`;
-  return new Date(iso).toLocaleDateString();
-}
+export { timeAgo };
 
 export function duration(a: string | null, b: string | null): string {
   if (!a) return "";
@@ -159,5 +154,26 @@ export function Section({ title, right, children, className = "" }: { title: str
       </div>
       {children}
     </section>
+  );
+}
+
+/** A delete button that asks once: the first click arms it for a few seconds, the second one deletes. */
+export function DeleteButton({ label, onDelete, className = "text-[var(--color-mute)] hover:text-red-300", size = 13, children }: { label: string; onDelete: () => void; className?: string; size?: number; children?: React.ReactNode }) {
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    if (!armed) return;
+    const id = setTimeout(() => setArmed(false), 4000);
+    return () => clearTimeout(id);
+  }, [armed]);
+  if (armed)
+    return (
+      <button type="button" className="btn btn-danger !px-2 !py-0.5 text-[11px]" aria-label={`Confirm: ${label}`} onClick={() => (setArmed(false), onDelete())} autoFocus>
+        Sure?
+      </button>
+    );
+  return (
+    <button type="button" className={className} aria-label={label} title={label} onClick={() => setArmed(true)}>
+      <Trash2 size={size} /> {children}
+    </button>
   );
 }

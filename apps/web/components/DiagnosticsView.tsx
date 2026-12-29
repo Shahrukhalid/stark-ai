@@ -65,7 +65,7 @@ export function DiagnosticsView() {
           </dl>
         )}
       </Section>
-      <Section title="Model provider (OpenRouter, free models only)">
+      <Section title="AI model providers">
         <div className="space-y-2">
           {status &&
             Object.entries(status.providers).map(([name, p]) => (
@@ -76,7 +76,7 @@ export function DiagnosticsView() {
                   <span className="ml-auto text-xs text-[var(--color-mute)]">{p.configured ? (p.healthy ? "healthy" : "configured, unreachable") : "not configured"}</span>
                 </div>
                 <div className="mt-1 text-xs text-[var(--color-mute)]">{p.detail}</div>
-                {p.configured && (
+                {p.configured && p.pool_size > 0 && (
                   <div className="mt-1 text-[11px] text-[var(--color-mute)]">
                     {p.pool_size} free tool-capable models in the pool
                     {status.quota ? ` · ${status.quota.remaining}/${status.quota.limit} free requests left today` : ""} · see the Models panel

@@ -85,7 +85,8 @@ export function daily(posts: PublishedPost[], days = 30, now = new Date()): DayP
 
 /** Posts as CSV (for spreadsheets). */
 export function toCsv(posts: PublishedPost[]): string {
-  const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  // A cell that starts like a formula would run in a spreadsheet: a leading apostrophe keeps it text.
+  const esc = (v: unknown) => `"${String(v ?? "").replace(/^(?=[=+\-@\t\r])/, "'").replace(/"/g, '""')}"`;
   const rows = [["published_at", "platform", "campaign", "likes", "reposts", "replies", "quotes", "score", "simulated", "url", "text"]];
   for (const p of posts)
     rows.push([p.published_at, p.platform, p.campaign, p.engagement?.likes ?? "", p.engagement?.reposts ?? "", p.engagement?.replies ?? "", p.engagement?.quotes ?? "", p.score ?? "", p.simulated, p.url ?? "", p.text].map(String));
@@ -125,9 +126,11 @@ export function nextSlots(slots: Slot[], count: number, takenDays: Set<string>, 
     const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
     const key = d.toDateString();
     if (takenDays.has(key)) continue;
-    const h = (hours.get(weekday(d)) || [fallback])[0];
-    const when = new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, 0);
-    if (when.getTime() < now.getTime() + 3600_000) continue;
+    // the day's best hour that is still ahead (today the very best one may already have passed)
+    const when = (hours.get(weekday(d)) || [fallback])
+      .map((h) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, 0))
+      .find((w) => w.getTime() >= now.getTime() + 3600_000);
+    if (!when) continue;
     out.push(when);
     takenDays.add(key);
   }

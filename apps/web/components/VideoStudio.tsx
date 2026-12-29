@@ -1,11 +1,12 @@
 "use client";
 
-import { Clapperboard, Download, DownloadCloud, FileText, Globe, Image as ImageIcon, LoaderCircle, Mic, Scissors, ShieldCheck, Sliders, Trash2, Upload, X } from "lucide-react";
+import { Clapperboard, Download, DownloadCloud, FileText, Globe, Image as ImageIcon, LoaderCircle, Mic, Scissors, ShieldCheck, Sliders, Upload, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { saveBlob } from "@/lib/download";
 import { useStark } from "@/lib/store";
-import { Section } from "./ui";
+import { DeleteButton, Section } from "./ui";
 
-type VFile = { name: string; bytes: number; kind: "video" | "image" | "captions"; transcript?: boolean };
+type VFile = { name: string; bytes: number; kind: "video" | "audio" | "image" | "captions"; transcript?: boolean };
 type Pick = { title: string; hook: string; hashtags: string[]; video: string; thumbnail: string; start: number; end: number; drafts: { platform: string; id?: string; error?: string }[] };
 type Job = { clips?: Pick[]; picked_by?: string | null; id: string; kind: string; status: "queued" | "running" | "done" | "failed" | "cancelled"; progress: number; file: string; output: string | null; captions: string | null; error: string | null; preset?: string; format?: string; model?: string; measured_loudness?: { integrated_lufs: number; true_peak_db: number; lra?: number }; audio_normalization?: string; audio_normalization_warning?: string };
 type Model = { name: string; label: string; installed: boolean };
@@ -46,38 +47,50 @@ export function VideoStudio({ talkTo }: { talkTo: (agentId: string, text?: strin
   });
   const set = (k: keyof typeof o, v: any) => setO((x) => ({ ...x, [k]: v }));
 
-  const load = useCallback(() => {
+  /** Another video: its cut and captions start empty, the look (size, colours, watermark) stays. */
+  const pickFile = (name: string) =>
+    setO((x) => (x.file === name ? x : { ...x, file: name, start: "", end: "", srt: "", script: "", caption_source: x.caption_source === "srt" ? "script" : x.caption_source }));
+
+  const load = useCallback((quiet = false) => {
     client.get<Home>("/api/video").then((h) => {
       setHome(h);
-      const first = h.files.find((f) => f.kind === "video");
-      setO((x) => (x.file || !first ? x : { ...x, file: first.name }));
-    }).catch((e) => notify("error", e.message));
+      const names = h.files.filter((f) => f.kind === "video").map((f) => f.name);
+      setO((x) => (names.includes(x.file) ? x : { ...x, file: names[0] || "", start: "", end: "", srt: "", script: "", caption_source: x.caption_source === "srt" ? "script" : x.caption_source }));
+      setJoin((j) => (j.every((n) => names.includes(n)) ? j : j.filter((n) => names.includes(n))));
+    }).catch((e) => quiet || notify("error", e.message));
   }, [client, notify]);
-  useEffect(load, [load]);
+  useEffect(() => load(), [load]);
   const running = home?.jobs.some((j) => j.status === "queued" || j.status === "running");
   useEffect(() => {
     if (!running) return;
-    const timer = setInterval(load, 1000);
+    const timer = setInterval(() => load(true), 1000); // quiet: one lost poll is not an error to show every second
     return () => clearInterval(timer);
   }, [running, load]);
 
   const current = home?.files.find((f) => f.name === o.file);
   useEffect(() => {
     setTr(null);
-    if (current?.transcript) client.get<Transcript>(`/api/video/transcript?name=${encodeURIComponent(current.name)}`).then(setTr).catch(() => {});
+    if (!current?.transcript) return;
+    let live = true; // a slow answer for the previous video must not land on this one
+    client.get<Transcript>(`/api/video/transcript?name=${encodeURIComponent(current.name)}`).then((r) => live && setTr(r)).catch(() => {});
+    return () => {
+      live = false;
+    };
   }, [client, current?.name, current?.transcript]);
 
   // timeline: frames at the start and end of the cut
+  useEffect(() => setFrames({}), [o.file]); // never show the previous video's picture
   useEffect(() => {
     if (!o.file) return;
     let live = true;
     const urls: string[] = [];
     const grab = (at: number, key: "a" | "b") =>
       client.blob(`/api/video/preview?name=${encodeURIComponent(o.file)}&at=${at}`).then((b) => {
+        if (!live) return;
         const u = URL.createObjectURL(b);
         urls.push(u);
-        if (live) setFrames((f) => ({ ...f, [key]: u }));
-      }).catch(() => {});
+        setFrames((f) => ({ ...f, [key]: u }));
+      }).catch(() => live && setFrames((f) => ({ ...f, [key]: undefined })));
     const timer = setTimeout(() => {
       grab(Number(o.start || 0), "a");
       if (o.end) grab(Math.max(0, Number(o.end) - 0.1), "b");
@@ -96,8 +109,10 @@ export function VideoStudio({ talkTo }: { talkTo: (agentId: string, text?: strin
       await call();
       if (ok) notify("success", ok);
       load();
+      return true;
     } catch (e: any) {
       notify("error", e.message);
+      return false;
     } finally {
       setBusy("");
     }
@@ -105,29 +120,28 @@ export function VideoStudio({ talkTo }: { talkTo: (agentId: string, text?: strin
 
   const upload = (f: File) => act("upload", async () => {
     const r = await client.upload<{ name: string }>(`/api/video/upload?name=${encodeURIComponent(f.name)}`, f);
-    set("file", r.name);
+    pickFile(r.name);
   }, "Video added");
 
   const exportVideo = (extra: Record<string, unknown> = {}) => act("export", () => client.post("/api/video/export", {
     ...o, file: o.file, files: join.length >= 2 ? join : null, preset: o.presets[0], presets: o.presets,
     start: o.start ? Number(o.start) : null, end: o.end ? Number(o.end) : null, transition: o.transition,
-    script: o.script || null, srt: o.srt || null, caption_source: o.srt ? "srt" : o.caption_source, ...extra,
+    // only what the chosen options show: hidden text or a hidden logo must not end up in the video
+    script: o.caption_source === "script" ? o.script || null : null, srt: o.caption_source === "srt" ? o.srt || null : null,
+    watermark_text: wmMode === "text" ? o.watermark_text || null : null, watermark_image: wmMode === "image" ? o.watermark_image || null : null, ...extra,
   }));
 
   async function exportClips() {
     if (!tr) return;
-    for (const c of tr.clips) await exportVideo({ start: c.start, end: c.end, files: null });
-    notify("success", `${tr.clips.length} clips queued`);
+    let ok = 0;
+    // each clip gets the words said in it, not the whole script or an SRT timed for the full video
+    for (const c of tr.clips) if (await exportVideo({ start: c.start, end: c.end, files: null, caption_source: "transcript", script: null, srt: null })) ok++;
+    if (ok) notify("success", `${ok} of ${tr.clips.length} clips queued`);
   }
 
   async function download(name: string) {
     try {
-      const url = URL.createObjectURL(await client.blob(`/api/video/file?name=${encodeURIComponent(name)}`));
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = name;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      saveBlob(await client.blob(`/api/video/file?name=${encodeURIComponent(name)}`), name);
     } catch (e: any) {
       notify("error", e.message);
     }
@@ -165,24 +179,27 @@ export function VideoStudio({ talkTo }: { talkTo: (agentId: string, text?: strin
     }
   }
 
+  // Depends on whether something is running, not on the list itself: every answer is a new list, which used to
+  // restart this effect at once and ask the server in a tight loop.
+  const downloading = dlJobs.some((j) => j.status === "running" || j.status === "queued");
   useEffect(() => {
-    if (!showDownloadModal && !dlJobs.some((j) => j.status === "running" || j.status === "queued")) return;
+    if (!showDownloadModal && !downloading) return;
     pollDlJobs();
     const timer = setInterval(pollDlJobs, 1200);
     return () => clearInterval(timer);
-  }, [showDownloadModal, dlJobs, pollDlJobs]);
+  }, [showDownloadModal, downloading, pollDlJobs]);
+  useEffect(() => {
+    if (!showDownloadModal) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setShowDownloadModal(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [showDownloadModal]);
 
   async function exportSrt() {
     if (!o.file) return;
     try {
       const res = await client.get<{ file: string; srt: string }>(`/api/video/captions?name=${encodeURIComponent(o.file)}`);
-      const blob = new Blob([res.srt], { type: "text/plain;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${o.file.replace(/\.[^.]+$/, "")}.srt`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      saveBlob(new Blob([res.srt], { type: "text/plain;charset=utf-8" }), `${o.file.replace(/\.[^.]+$/, "")}.srt`);
       notify("success", "Captions exported as SRT");
     } catch (e: any) {
       notify("error", e.message);
@@ -191,13 +208,15 @@ export function VideoStudio({ talkTo }: { talkTo: (agentId: string, text?: strin
 
   function importSrtFile(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0];
+    e.target.value = ""; // so the same file can be chosen again after an edit
     if (!f || !o.file) return;
+    const file = o.file;
     const reader = new FileReader();
     reader.onload = async () => {
       const text = String(reader.result || "");
       try {
-        await client.post("/api/video/captions", { file: o.file, content: text });
-        setO((x) => ({ ...x, srt: text, caption_source: "srt", captions: x.captions === "none" ? "burn" : x.captions }));
+        await client.post("/api/video/captions", { file, content: text });
+        setO((x) => (x.file !== file ? x : { ...x, srt: text, caption_source: "srt", captions: x.captions === "none" ? "burn" : x.captions }));
         notify("success", "SRT captions saved");
         load();
       } catch (err: any) {
@@ -246,13 +265,17 @@ export function VideoStudio({ talkTo }: { talkTo: (agentId: string, text?: strin
         <div className="grid gap-4 [&>*]:min-w-0 xl:grid-cols-[1.3fr_1fr]">
           <div className="space-y-3 text-sm">
             <div className="flex flex-wrap items-center gap-2">
-              <select aria-label="Video" className="input !w-auto min-w-0 flex-1" value={o.file} onChange={(e) => set("file", e.target.value)}>
+              <select aria-label="Video" className="input !w-auto min-w-0 flex-1" value={o.file} onChange={(e) => pickFile(e.target.value)}>
                 {videos.length === 0 && <option value="">Add a video first</option>}
                 {videos.map((f) => <option key={f.name} value={f.name}>{f.name} · {mb(f.bytes)}{f.transcript ? " · transcribed" : ""}</option>)}
               </select>
               <label className="btn cursor-pointer">
                 {busy === "upload" ? <LoaderCircle size={13} className="animate-spin" /> : <Upload size={13} />} Add video
-                <input type="file" accept="video/mp4,video/quicktime,video/webm,video/x-matroska,.m4v" className="sr-only" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
+                <input type="file" accept="video/mp4,video/quicktime,video/webm,video/x-matroska,.m4v" className="sr-only" onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = "";
+                  if (f) upload(f);
+                }} />
               </label>
               <button className="btn" onClick={() => setShowDownloadModal(true)}>
                 <Globe size={13} className="text-cyan-300" /> Download from Web
@@ -391,13 +414,17 @@ export function VideoStudio({ talkTo }: { talkTo: (agentId: string, text?: strin
                     <select className="input mt-1 w-full" value={o.caption_source} onChange={(e) => set("caption_source", e.target.value)}>
                       <option value="transcript" disabled={!current?.transcript}>The speech (transcribe first)</option>
                       <option value="script">A script (evenly timed)</option>
+                      <option value="srt">Exact captions (SRT)</option>
                     </select>
                   </label>
                 </div>
                 {o.caption_source === "script" && o.captions !== "none" && (
+                  <textarea className="input w-full" rows={3} dir="auto" aria-label="Caption script" value={o.script} onChange={(e) => set("script", e.target.value)} placeholder="What is said, in order" />
+                )}
+                {o.caption_source === "srt" && o.captions !== "none" && (
                   <>
-                    <textarea className="input w-full" rows={2} value={o.script} onChange={(e) => set("script", e.target.value)} placeholder="Script" />
-                    <textarea className="input w-full font-mono text-xs" rows={2} value={o.srt} onChange={(e) => set("srt", e.target.value)} placeholder="…or paste exact SRT captions" />
+                    <textarea className="input w-full font-mono text-xs" rows={4} dir="auto" aria-label="SRT captions" value={o.srt} onChange={(e) => set("srt", e.target.value)} placeholder={"1\n00:00:00,000 --> 00:00:02,500\nHello"} />
+                    {Number(o.start || 0) > 0 && <p className="text-[11px] text-amber-300">Times in the SRT count from the start of the cut, not of the whole video.</p>}
                   </>
                 )}
                 <div className="flex flex-wrap gap-2 pt-1">
@@ -551,7 +578,7 @@ export function VideoStudio({ talkTo }: { talkTo: (agentId: string, text?: strin
               </div>
             ))}
 
-            {videos.length > 0 && (
+            {home.files.length > 0 && (
               <>
                 <div className="hud-label pt-1 text-[var(--color-mute)]">Files</div>
                 {home.files.map((f) => (
@@ -559,7 +586,7 @@ export function VideoStudio({ talkTo }: { talkTo: (agentId: string, text?: strin
                     <span className="min-w-0 flex-1 truncate">{f.name}</span>
                     <span className="text-[var(--color-mute)]">{mb(f.bytes)}</span>
                     <button className="btn !py-0.5" onClick={() => download(f.name)} aria-label={`Download ${f.name}`}><Download size={11} /></button>
-                    <button className="btn !py-0.5" onClick={() => act("", () => client.del(`/api/video/file?name=${encodeURIComponent(f.name)}`))} aria-label={`Delete ${f.name}`}><Trash2 size={11} /></button>
+                    <DeleteButton className="btn !py-0.5" size={11} label={`Delete ${f.name}`} onDelete={() => act("", () => client.del(`/api/video/file?name=${encodeURIComponent(f.name)}`), "File deleted")} />
                   </div>
                 ))}
               </>
@@ -569,8 +596,8 @@ export function VideoStudio({ talkTo }: { talkTo: (agentId: string, text?: strin
       )}
 
       {showDownloadModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] p-5 shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-sm">
+          <div role="dialog" aria-modal="true" aria-label="Download media from the web" className="max-h-full w-full max-w-lg overflow-y-auto rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] p-5 shadow-2xl">
             <div className="flex items-center justify-between pb-3 border-b border-[var(--color-line)]">
               <div className="flex items-center gap-2 font-medium text-cyan-200">
                 <Globe size={16} /> Download Media from Web
@@ -595,6 +622,8 @@ export function VideoStudio({ talkTo }: { talkTo: (agentId: string, text?: strin
                   </button>
                 </div>
                 <input
+                  autoFocus
+                  aria-label="Source URL"
                   className="input mt-1 w-full text-xs"
                   placeholder="https://... (video, playlist or post link)"
                   value={dlUrl}

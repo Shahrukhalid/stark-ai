@@ -1,11 +1,11 @@
 "use client";
 
-import { Check, ExternalLink, Hash, Plus, Radar, RefreshCw, Reply, Sparkles, Trash2, User, X } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { Check, ExternalLink, Hash, Plus, Radar, RefreshCw, Reply, Sparkles, User, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useStark } from "@/lib/store";
 import type { Competitor, Mention, Mood, Watch } from "@/lib/types";
 import { DirectMessages, InboxRules } from "./InboxExtras";
-import { Empty, Section, timeAgo } from "./ui";
+import { DeleteButton, Empty, Section, timeAgo } from "./ui";
 
 const CAT: Record<string, string> = { escalate: "#f87171", abuse: "#fb923c", complaint: "#fbbf24", question: "#22d3ee", praise: "#34d399", spam: "#7d8d99", general: "#a78bfa", competitor: "#f472b6" };
 const KIND_ICON = { keyword: Radar, hashtag: Hash, account: User } as const;
@@ -23,13 +23,16 @@ export function ListeningView({ talkTo }: { talkTo: (agentId: string, text?: str
   const [form, setForm] = useState({ kind: "keyword" as Watch["kind"], query: "", bluesky: true, mastodon: true });
   const [busy, setBusy] = useState(false);
 
+  const reqId = useRef(0); // switching tabs quickly: only the newest answer counts
   const load = useCallback(() => {
+    const id = ++reqId.current;
     client.get<{ watches: Watch[] }>("/api/listening/watches").then((r) => setWatches(r.watches)).catch(() => {});
     client
       .get<{ mentions: Mention[]; competitors: Competitor[]; mood?: Mood }>(
         `/api/listening/mentions?status=${tab === "done" ? "done" : "new"}${filter ? `&watch_id=${filter}` : ""}${feeling ? `&sentiment=${feeling}` : ""}`,
       )
       .then((r) => {
+        if (id !== reqId.current) return;
         setMentions(r.mentions);
         setRivals(r.competitors);
         setMood(r.mood || null);
@@ -64,8 +67,8 @@ export function ListeningView({ talkTo }: { talkTo: (agentId: string, text?: str
     }
   }
   const setStatus = (id: string, status: string) => client.post(`/api/listening/mentions/${id}/status?status=${status}`).then(load).catch((e) => notify("error", e.message));
-  const toggle = (w: Watch) => client.patch(`/api/listening/watches/${w.id}`, { enabled: !w.enabled }).then(load);
-  const remove = (w: Watch) => client.del(`/api/listening/watches/${w.id}`).then(load);
+  const toggle = (w: Watch) => client.patch(`/api/listening/watches/${w.id}`, { enabled: !w.enabled }).then(load).catch((e) => notify("error", e.message));
+  const remove = (w: Watch) => client.del(`/api/listening/watches/${w.id}`).then(() => (setFilter((f) => (f === w.id ? "" : f)), load())).catch((e) => notify("error", e.message));
   const watchName = (id: string) => watches.find((w) => w.id === id)?.query || "";
 
   return (
@@ -106,7 +109,7 @@ export function ListeningView({ talkTo }: { talkTo: (agentId: string, text?: str
                   </label>
                 ))}
               </div>
-              <button className="btn btn-primary w-full justify-center" disabled={form.query.trim().length < 2}>
+              <button className="btn btn-primary w-full justify-center" disabled={form.query.trim().length < 2 || !(form.bluesky || form.mastodon)}>
                 <Plus size={14} /> Follow
               </button>
             </form>
@@ -129,9 +132,7 @@ export function ListeningView({ talkTo }: { talkTo: (agentId: string, text?: str
                       <button className="text-[var(--color-mute)] hover:text-cyan-300" onClick={() => toggle(w)} aria-label={w.enabled ? "Pause" : "Resume"}>
                         {w.enabled ? <Check size={13} /> : <RefreshCw size={13} />}
                       </button>
-                      <button className="text-[var(--color-mute)] hover:text-red-300" onClick={() => remove(w)} aria-label={`Stop following ${w.query}`}>
-                        <Trash2 size={13} />
-                      </button>
+                      <DeleteButton label={`Stop following ${w.query}`} onDelete={() => remove(w)} />
                     </li>
                   );
                 })}
@@ -232,7 +233,7 @@ export function ListeningView({ talkTo }: { talkTo: (agentId: string, text?: str
                     <span className="text-[var(--color-mute)]"><span className="capitalize">{m.platform}</span> · {watchName(m.watch_id)}</span>
                     <span className="ml-auto text-[var(--color-mute)]">{timeAgo(m.posted_at || m.created_at)}</span>
                   </div>
-                  <p className="break-anywhere whitespace-pre-wrap">{m.text}</p>
+                  <p dir="auto" className="break-anywhere whitespace-pre-wrap">{m.text}</p>
                   <div className="mt-2 flex flex-wrap gap-2">
                     <button className="btn !py-1 text-xs" onClick={() => talkTo("friday", `Friday, draft a ${m.platform} reply to this post by ${m.author}${m.platform === "bluesky" ? ` (reply_to: ${m.external_id})` : ""}:\n\n"${m.text}"\n\nKeep it short, helpful and in our brand voice. Reply in the same language as their post.`)}>
                       <Reply size={12} /> Draft reply

@@ -19,11 +19,11 @@ const EMOJI = /\p{Extended_Pictographic}/u;
 
 export function features(text: string): Features {
   const len = text.trim().length;
-  const tags = (text.match(/(^|\s)#\w+/g) || []).length;
+  const tags = (text.match(/(^|\s)#[\p{L}\p{M}\p{N}_]+/gu) || []).length;
   return {
     length: len < 80 ? "short" : len <= 220 ? "medium" : "long",
     hashtags: tags === 0 ? "none" : tags <= 2 ? "few" : "many",
-    question: /\?\s*$|\?\s/.test(text),
+    question: /[?؟？](\s|$)/.test(text),
     link: /https?:\/\//.test(text),
     emoji: EMOJI.test(text),
   };
