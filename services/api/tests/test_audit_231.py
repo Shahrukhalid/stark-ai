@@ -33,7 +33,7 @@ def test_ordinary_words_are_not_names(text, agent):
 
 
 def test_redaction_keeps_the_data_usable():
-    out = redact_data({"text": 'say "my token: abcdefghij" now', "api_key": "abcdefgh1234", "n": 5, "l": ["sk-" + "a" * 30]})
+    out = redact_data({"text": 'say "my token: abcdefghij" now', "api_key": "example-example", "n": 5, "l": ["sk-" + "a" * 30]})
     assert "abcdefghij" not in out["text"] and out["api_key"] == "[REDACTED]" and out["n"] == 5 and out["l"] == ["[REDACTED]"]
 
 
