@@ -8,6 +8,7 @@ import os
 import shutil
 from collections import Counter
 from pathlib import Path
+from typing import Iterator
 
 from pydantic import BaseModel, Field
 
@@ -203,6 +204,13 @@ class FsRead(Tool):
                            "truncated": truncated})
 
 
+def _files(base: Path) -> Iterator[Path]:
+    """Every file below ``base``; skipped folders (node_modules, .git, ...) are never entered."""
+    for dirpath, dirnames, filenames in os.walk(base):
+        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
+        yield from (Path(dirpath) / n for n in sorted(filenames))
+
+
 class SearchInput(BaseModel):
     query: str = Field(..., min_length=1, description="Text to find in file names and contents")
     path: str = "."
@@ -222,11 +230,12 @@ class FsSearch(Tool):
 
     def _run(self, args: SearchInput, roots: list[Path]) -> ToolResult:
         base = resolve_in_roots(args.path, roots)
+        if not base.is_dir():
+            return ToolResult(False, f"{args.path} is not a directory", error="not_a_directory")
         q = args.query.lower()
         hits = []
-        for p in base.rglob("*"):
-            if (any(part in SKIP_DIRS for part in p.relative_to(base).parts) or p.is_symlink() or not p.is_file()
-                    or is_sensitive(p) or not inside_roots(p, roots)):
+        for p in _files(base):
+            if p.is_symlink() or not p.is_file() or is_sensitive(p) or not inside_roots(p, roots):
                 continue
             if q in p.name.lower():
                 hits.append({"path": rel(p, roots), "match": "name"})

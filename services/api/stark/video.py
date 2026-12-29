@@ -27,6 +27,7 @@ logger = logging.getLogger("stark.video")
 
 VIDEO_DIR = "media/video"
 VIDEO_TYPES = {".mp4", ".mov", ".m4v", ".webm", ".mkv"}
+AUDIO_TYPES = {".mp3", ".m4a"}  # sound-only downloads
 MAX_UPLOAD = 2 * 1024 * 1024 * 1024  # streamed to disk, never held in memory
 MAX_SECONDS = 15 * 60  # longest input the studio processes
 MAX_MERGE = 10
@@ -128,7 +129,7 @@ def list_files(settings) -> list[dict[str, Any]]:
     d = folder(settings)
     out = []
     for p in sorted(d.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
-        if p.is_file() and ".part" not in p.name and (p.suffix.lower() in VIDEO_TYPES | {".gif", ".srt", ".jpg"}):
+        if p.is_file() and ".part" not in p.name and (p.suffix.lower() in VIDEO_TYPES | AUDIO_TYPES | {".gif", ".srt", ".jpg"}):
             out.append({"name": p.name, "bytes": p.stat().st_size, "kind": _kind(p), "modified": p.stat().st_mtime,
                         "transcript": _transcript_path(p).is_file()})
     return out[:300]
@@ -136,7 +137,7 @@ def list_files(settings) -> list[dict[str, Any]]:
 
 def _kind(p: Path) -> str:
     s = p.suffix.lower()
-    return "captions" if s == ".srt" else "image" if s in (".jpg", ".gif") else "video"
+    return "captions" if s == ".srt" else "image" if s in (".jpg", ".gif") else "audio" if s in AUDIO_TYPES else "video"
 
 
 def _looks_like_video(head: bytes) -> bool:
@@ -190,7 +191,11 @@ def probe(exe: str, path: Path) -> dict[str, Any]:
     if not m or not size:
         raise VideoError("FFmpeg could not read this video")
     secs = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
-    return {"duration": round(secs, 2), "width": int(size.group(1)), "height": int(size.group(2)),
+    w, h = int(size.group(1)), int(size.group(2))
+    turned = re.search(r"rotation of (-?\d+(?:\.\d+)?) degrees", r.stderr)
+    if turned and round(abs(float(turned.group(1)))) % 180 == 90:
+        w, h = h, w  # phones store upright videos sideways; FFmpeg turns them, so this is the size you get
+    return {"duration": round(secs, 2), "width": w, "height": h,
             "audio": "Audio:" in r.stderr}
 
 
@@ -229,6 +234,13 @@ def measure_audio_loudness(
         return {}
 
 
+def _merge_audio_inputs(infos: list[dict[str, Any]]) -> list[str]:
+    """One stereo track per clip; a clip without sound gets silence, so the others keep theirs."""
+    return [f"[{i}:a]aresample=48000,aformat=channel_layouts=stereo[a{i}]" if info.get("audio") else
+            f"anullsrc=r=48000:cl=stereo,atrim=duration={info['duration']:.3f},asetpts=PTS-STARTPTS[a{i}]"
+            for i, info in enumerate(infos)]
+
+
 def measure_merge_audio_loudness(
     exe: str,
     srcs: list[Path],
@@ -237,9 +249,9 @@ def measure_merge_audio_loudness(
     transition_type: str = "fade",
 ) -> dict[str, Any]:
     """Executes FFmpeg Pass 1 EBU R128 loudness measurement across merged audio streams."""
-    if not srcs or not all(i.get("audio") for i in infos):
+    if not srcs or not any(i.get("audio") for i in infos):
         return {}
-    parts = [f"[{i}:a]aresample=48000,aformat=channel_layouts=stereo[a{i}]" for i in range(len(srcs))]
+    parts = _merge_audio_inputs(infos)
     if fade:
         aprev = "[a0]"
         for i in range(1, len(srcs)):
@@ -432,6 +444,7 @@ def ass_from_segments(segments: list[dict[str, Any]], style: dict[str, Any] | No
         text = re.sub(r"[{}\\]", "", s["text"]).strip()
         if not text:
             continue
+        text = re.sub(r"\s*\n\s*", r"\\N", text) if animation != "karaoke" else text  # one event = one line in the file
         if animation == "fade":
             body = "{\\fad(150,100)}" + text
         elif animation == "pop":
@@ -502,7 +515,8 @@ def build_command(exe: str, src: Path, out: Path, info: dict[str, Any], opts: di
     # Watermark text overlay (hardened against filter injection)
     wm_text = (opts.get("watermark_text") or "").strip()
     if wm_text:
-        safe_wm = re.sub(r"['\\:%\\[\\]]", "", wm_text)[:80]
+        # An apostrophe would end the quoted text (typographic ones are fine); the others are filter syntax.
+        safe_wm = re.sub(r"[\\:%\[\];\r\n]", "", wm_text.replace("'", "’"))[:80]
         pos = str(opts.get("watermark_position") or "bottom-right")
         coords = {
             "top-left": "x=24:y=24",
@@ -544,10 +558,10 @@ def build_command(exe: str, src: Path, out: Path, info: dict[str, Any], opts: di
                 m_thresh = two_pass.get("input_thresh", "-24")
                 offset = two_pass.get("target_offset", "0.0")
                 af.append(
-                    f"loudnorm=I=-14:LRA=11:TP=-1.5:measured_I={m_i}:measured_LRA={m_lra}:measured_TP={m_tp}:measured_thresh={m_thresh}:offset={offset}:linear=true"
+                    f"loudnorm=I=-14:LRA=11:TP=-1.5:measured_I={m_i}:measured_LRA={m_lra}:measured_TP={m_tp}:measured_thresh={m_thresh}:offset={offset}:linear=true,aresample=48000"
                 )
             else:
-                af.append("loudnorm=I=-14:LRA=11:TP=-1.5")
+                af.append("loudnorm=I=-14:LRA=11:TP=-1.5,aresample=48000")
         if fade > 0:
             af.append(f"afade=t=in:st=0:d={fade:.2f},afade=t=out:st={out_len - fade:.2f}:d={fade:.2f}")
 
@@ -591,8 +605,9 @@ def build_command(exe: str, src: Path, out: Path, info: dict[str, Any], opts: di
         cmd += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-movflags", "+faststart"]
         cmd += ["-c:a", "aac", "-b:a", "128k"] if audio else ["-an"]
         if soft:
-            cmd += ["-map", "0:v:0"] + (["-map", "0:a:0?"] if audio else [])
-            cmd += ["-map", "1:0", "-c:s", "mov_text", "-metadata:s:s:0", "language=eng"]
+            if not wm_img_input:  # with a logo the picture and sound are mapped above already
+                cmd += ["-map", "0:v:0"] + (["-map", "0:a:0?"] if audio else [])
+            cmd += ["-map", f"{2 if wm_img_input else 1}:0", "-c:s", "mov_text", "-metadata:s:s:0", "language=eng"]
     elif fmt == "webm":
         cmd += ["-c:v", "libvpx-vp9", "-b:v", "0", "-crf", "33", "-row-mt", "1", "-deadline", "realtime"]
         cmd += ["-c:a", "libopus", "-b:a", "96k"] if audio else ["-an"]
@@ -608,7 +623,7 @@ def build_merge_command(exe: str, srcs: list[Path], infos: list[dict[str, Any]],
         raise VideoError(f"Pick 2 to {MAX_MERGE} videos to join")
     preset = PRESETS[opts["preset"]]
     w, h = preset["size"] or (infos[0]["width"] - infos[0]["width"] % 2, infos[0]["height"] - infos[0]["height"] % 2)
-    audio = all(i["audio"] for i in infos) and not opts.get("mute") and opts["format"] != "gif"
+    audio = any(i["audio"] for i in infos) and not opts.get("mute") and opts["format"] != "gif"
     fade = min(1.5, max(0.0, float(opts.get("transition") or 0)))
     if fade and any(i["duration"] <= fade * 2 for i in infos):
         raise VideoError("Each video must be longer than twice the transition")
@@ -616,7 +631,7 @@ def build_merge_command(exe: str, srcs: list[Path], infos: list[dict[str, Any]],
            else f"scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=black")
     parts = [f"[{i}:v]{fit},setsar=1,fps=30,format=yuv420p[v{i}]" for i in range(len(srcs))]
     if audio:
-        parts += [f"[{i}:a]aresample=48000,aformat=channel_layouts=stereo[a{i}]" for i in range(len(srcs))]
+        parts += _merge_audio_inputs(infos)
     total = sum(i["duration"] for i in infos)
     if fade:
         offset, vprev, aprev = 0.0, "[v0]", "[a0]"
@@ -643,10 +658,10 @@ def build_merge_command(exe: str, srcs: list[Path], infos: list[dict[str, Any]],
                 f"measured_LRA={ln['input_lra']}:"
                 f"measured_TP={ln['input_tp']}:"
                 f"measured_thresh={ln['input_thresh']}:"
-                f"offset={ln['target_offset']}:linear=true[anorm]"
+                f"offset={ln['target_offset']}:linear=true,aresample=48000[anorm]"
             )
         else:
-            parts.append(f"{aout}loudnorm=I=-14:LRA=11:TP=-1.5[anorm]")
+            parts.append(f"{aout}loudnorm=I=-14:LRA=11:TP=-1.5,aresample=48000[anorm]")
         aout = "[anorm]"
     if opts["format"] == "gif":
         parts.append(f"{vout}fps=12,scale='min(720,iw)':-2:flags=lanczos[vg]")
@@ -722,6 +737,15 @@ def transcribe_audio(model_path: Path, samples, language: str = "auto",
             for s in segs if s.text.strip() and not re.fullmatch(r"\[.*\]|\(.*\)", s.text.strip())]
 
 
+async def _finish(proc: asyncio.subprocess.Process, timeout: float) -> tuple[bytes, bytes]:
+    try:
+        return await asyncio.wait_for(proc.communicate(), timeout=timeout)
+    except asyncio.TimeoutError:
+        proc.kill()  # never leave FFmpeg running behind the page's back
+        await proc.wait()
+        raise VideoError("FFmpeg took too long") from None
+
+
 # ------------------------------------------------------------------ jobs
 class Studio:
     """Runs exports one at a time in the background with progress, cancellation and recovery after a restart."""
@@ -775,12 +799,17 @@ class Studio:
         else:
             text = captions_from_script(str(opts.get("script") or ""), end - start)
         srt = src.with_name(f"{src.stem}-captions-{uuid.uuid4().hex[:4]}.srt")
-        srt.write_text(text, encoding="utf-8")
+        speed = _speed(opts)
+        # Burnt-in captions are drawn before the speed change; a captions file or track follows the finished video.
+        final = _srt_from_segments([{**s, "start": s["start"] / speed, "end": s["end"] / speed}
+                                    for s in parse_srt(text)]) if speed != 1.0 else text
+        srt.write_text(text if mode == "burn" else final, encoding="utf-8")
         animation = opts.get("animation") if opts.get("animation") in ANIMATIONS else "none"
         if mode == "burn" and animation != "none":
             size = PRESETS[opts["preset"]]["size"] or self._size(src)
             ass = srt.with_suffix(".ass")
             ass.write_text(ass_from_segments(parse_srt(text), opts.get("style"), animation, size), encoding="utf-8")
+            srt.write_text(final, encoding="utf-8")
             return ass  # the .srt stays next to it for platforms that take a captions file
         return srt
 
@@ -918,9 +947,15 @@ class Studio:
 
                 tmp = out.with_name(out.name + ".part" + out.suffix)  # FFmpeg needs the real extension at the end
                 cmd = cmd[:-1] + [tmp.name]
-                proc = await asyncio.create_subprocess_exec(*cmd, cwd=str(out.parent), stdout=asyncio.subprocess.PIPE,
-                                                            stderr=asyncio.subprocess.PIPE)
+                try:
+                    proc = await asyncio.create_subprocess_exec(*cmd, cwd=str(out.parent), stdout=asyncio.subprocess.PIPE,
+                                                                stderr=asyncio.subprocess.PIPE)
+                except OSError as exc:
+                    job.update(status="failed", error=f"FFmpeg could not start: {exc}"[:300])
+                    return
                 self._procs[job["id"]] = proc
+                if job["status"] == "cancelled":  # cancelled while the sound was being measured
+                    proc.kill()
                 err_tail: list[str] = []
 
                 async def read_err() -> None:
@@ -1095,7 +1130,7 @@ class Studio:
             exe, "-hide_banner", "-y", "-ss", f"{at:.3f}", "-i", str(src), "-frames:v", "1",
             "-vf", "scale='min(1280,iw)':-2", "-q:v", "3", str(out),
             stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
-        _, err = await asyncio.wait_for(proc.communicate(), timeout=120)
+        _, err = await _finish(proc, 120)
         if proc.returncode != 0 or not out.is_file():
             raise VideoError("Could not take a frame: " + (err or b"").decode("utf-8", "replace")[-200:])
         return {"file": f"media/generated/{out.name}", "name": out.name, "at": at}
@@ -1108,7 +1143,7 @@ class Studio:
             exe, "-hide_banner", "-loglevel", "error", "-ss", f"{max(0.0, at):.3f}", "-i", str(src), "-frames:v", "1",
             "-vf", "scale=320:-2", "-q:v", "6", "-f", "image2", "-c:v", "mjpeg", "pipe:1",
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
-        data, _ = await asyncio.wait_for(proc.communicate(), timeout=30)
+        data, _ = await _finish(proc, 30)
         if proc.returncode != 0 or not data:
             raise VideoError("Could not read a frame here")
         return data

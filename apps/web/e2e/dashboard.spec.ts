@@ -366,7 +366,7 @@ test("Channels, translation, quote cards, inbox rules and own feeds", async ({ p
   await page.getByLabel("Card text").fill("Ship small.\n\nShip often.");
   await expect(page.getByText("1/2")).toBeVisible();
   await page.getByRole("button", { name: "Save 2 slides" }).click();
-  await expect(page.getByText("2 image(s) saved to Media.")).toBeVisible();
+  await expect(page.getByText("2 image(s) saved to Media.")).toBeVisible({ timeout: 20_000 }); // two large PNGs: slow without a graphics card
   await page.getByRole("button", { name: "Listening", exact: true }).click();
   await page.getByLabel("Rule words").fill("refund, money back");
   await page.getByLabel("Rule label").fill("Billing");

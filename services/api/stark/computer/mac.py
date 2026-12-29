@@ -108,7 +108,7 @@ class MacBackend(Backend):
             chunk = text[i:i + 16]
             for down in (True, False):
                 ev = Q.CGEventCreateKeyboardEvent(None, 0, down)
-                Q.CGEventKeyboardSetUnicodeString(ev, len(chunk), chunk)
+                Q.CGEventKeyboardSetUnicodeString(ev, len(chunk.encode("utf-16-le")) // 2, chunk)  # emoji count twice
                 Q.CGEventPost(Q.kCGHIDEventTap, ev)
             time.sleep(0.01)
 

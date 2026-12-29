@@ -1,2 +1,4 @@
 # Fake value in a test (removed in the next commit); not a real credential.
 d20e273c6dad0040dd372c37187bcc66853c4aee:services/api/tests/test_desktop.py:generic-api-key:227
+# Made-up value in a test (replaced in a later commit); not a real credential.
+ad6ed9798193f8b108eb992e0a99cad74dd9bef5:services/api/tests/test_audit_231.py:generic-api-key:36

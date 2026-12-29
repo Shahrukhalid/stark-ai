@@ -107,7 +107,7 @@ def clean(data: dict[str, Any]) -> dict[str, Any]:
             raise AutomationError("Schedule must repeat every day or every week")
         if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(trig.get("time", ""))):
             raise AutomationError("Schedule time must look like 09:30")
-        if trig["every"] == "week" and int(trig.get("weekday", -1)) not in range(7):
+        if trig["every"] == "week" and str(trig.get("weekday", "")) not in set("0123456"):
             raise AutomationError("Pick a weekday (0 = Monday)")
     trig = {k: trig[k] for k in ("type", "event", "every", "weekday", "time") if k in trig}
     conds = []
@@ -250,6 +250,7 @@ class Engine:
         self.notifier = notifier
         self.transport = transport
         self.retry_delay = 2.0
+        self._asked: dict[str, None] = {}  # tasks automations started (newest last)
 
     # -- storage
     def list(self, only: str | None = None) -> list[dict[str, Any]]:
@@ -405,6 +406,9 @@ class Engine:
         t = step["type"]
         if t == "ask_agent":
             task = self.kernel.submit_chat(step["agent"], step["message"])
+            self._asked[task["id"]] = None
+            if len(self._asked) > 1000:
+                self._asked.pop(next(iter(self._asked)))
             return f"task {task['id']} for {step['agent']}"
         if t == "create_draft":
             d = create_draft(self.kernel, self.social, self.settings,
@@ -446,12 +450,20 @@ class Engine:
         return [a for a in rows if a["trigger"].get("type") == trigger_type
                 and (event is None or a["trigger"].get("event") == event)]
 
+    def _made_by_us(self, task_id: str | None) -> bool:
+        if not task_id or not self._asked:
+            return False
+        task = self.kernel.get_task(task_id) or {}
+        return (task.get("root_id") or task_id) in self._asked
+
     async def on_event(self, ev: dict[str, Any]) -> int:
         p = webhook_payload(ev)
         if p is None:
             return 0
         if str((p["data"] or {}).get("created_by") or "").startswith("automation:"):
             return 0  # no loops: what an automation made never triggers automations
+        if ev["type"] == "content.updated" and self._made_by_us(ev["data"].get("task_id")):
+            return 0  # ... nor what an agent made because an automation asked it to
         if ev["type"] == "listening.hit":  # give recipes the full mention (id, likes, kind, …)
             p["data"] = dict(ev["data"])
         n = 0
@@ -474,6 +486,10 @@ class Engine:
         if last:
             last_local = datetime.fromisoformat(last).astimezone(now.tzinfo)
             if last_local.date() == now.date():
+                return False
+        elif a.get("created_at"):  # made at 15:00 for 09:30 every day: the first run is tomorrow, not right now
+            made = datetime.fromisoformat(a["created_at"]).astimezone(now.tzinfo)
+            if made.date() == now.date() and (made.hour, made.minute) > (hh, mm):
                 return False
         return True
 

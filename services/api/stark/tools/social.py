@@ -39,7 +39,7 @@ try:  # grapheme clusters (\X) need the `regex` package; fall back to an approxi
 except ImportError:  # pragma: no cover - regex is a declared dependency
     _uregex = None
 from pydantic import BaseModel, Field
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 
 from ..core.db import ContentItem, to_dict, utcnow
 from ..core.observability import log
@@ -397,8 +397,7 @@ SPAM = ("crypto", "airdrop", "dm me for", "check my profile", "earn", "promo cod
 COMPLAINT = ("not working", "broken", "doesn't work", "does not work", "disappointed", "worst", "refund", "late",
              "never arrived", "still waiting", "terrible", "bug", "crash")
 PRAISE = ("love*", "great", "amazing", "awesome", "thank*", "brilliant", "fantastic", "well done", "congrat*")
-QUESTION_START = ("how", "what", "when", "where", "why", "who", "can ", "could", "does", "do you", "is it", "are you",
-                  "will")
+QUESTION_START = re.compile(r"\s*(?:how|what|when|where|why|who|can|could|does|do you|is it|are you|will)\b", re.I)
 
 
 def _words(words: tuple[str, ...]) -> re.Pattern[str]:
@@ -423,7 +422,7 @@ def triage(text: str) -> dict[str, Any]:
     if _COMPLAINT.search(low):
         return {"category": "complaint", "priority": "high", "needs_human": False,
                 "advice": "Acknowledge, apologise where appropriate, move details to a private channel."}
-    if "?" in text or low.strip().startswith(QUESTION_START):
+    if "?" in text or QUESTION_START.match(low):
         return {"category": "question", "priority": "medium", "needs_human": False,
                 "advice": "Answer only with verified facts; say so if unsure."}
     if _PRAISE.search(low):
@@ -460,8 +459,24 @@ def _short_hash(text: str) -> str:
 
 
 def _strip_html(html: str) -> str:
-    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html or "")).replace("&amp;", "&").replace(
-        "&lt;", "<").replace("&gt;", ">").replace("&quot;", '"').replace("&#39;", "'").strip()
+    from html import unescape
+
+    return re.sub(r"\s+", " ", unescape(re.sub(r"<[^>]+>", " ", html or ""))).strip()
+
+
+# Platforms where sending the same post again can't create a second one (fixed record key / idempotency key).
+SAFE_RETRY = {"bluesky", "mastodon"}
+
+
+def retry_advice(platform: str) -> str:
+    if platform in SAFE_RETRY:
+        return "Retrying the same text is safe; if more than an hour has passed, check your profile first."
+    name = PLATFORMS[platform]["name"] if platform in PLATFORMS else platform
+    return f"Check {name} before you try again: the post may have gone out, and a retry would post it twice."
+
+
+# HTTP 429 as a number of its own, not digits inside an ID
+_RATE_LIMITED = re.compile(r"(?<!\d)429(?!\d)|rate.?limit|too many requests", re.I)
 
 
 def bluesky_facets(text: str) -> list[dict[str, Any]]:
@@ -1099,12 +1114,14 @@ def _item(kernel, item_id: str) -> dict[str, Any] | None:
 def _update(kernel, item_id: str, **fields) -> dict[str, Any]:
     with kernel.db.session() as s:
         row = s.get(ContentItem, item_id)
+        before = row.status
         for k, v in fields.items():
             setattr(row, k, v)
         row.updated_at = utcnow()
         s.flush()
         data = to_dict(row)
-    kernel.bus.publish("content.updated", data)
+    # prev_status lets listeners tell "just published" from "a published post was edited"
+    kernel.bus.publish("content.updated", {**data, "prev_status": before})
     return data
 
 
@@ -1474,7 +1491,7 @@ class SocialPublish(Tool):
     Input = PublishInput
     risk = Risk.EXTERNAL
     allowed_agents = {"dum_e"}
-    timeout_s = 90.0
+    timeout_s = 840.0  # videos upload from this computer: large files need minutes
 
     def __init__(self, social: Social) -> None:
         self.social = social
@@ -1744,15 +1761,19 @@ async def publish_item(kernel, social: "Social", settings, item_id: str, *, appr
                         curr_fp = publishing_policy.content_hash(item["text"])
                         with kernel.db.session() as s:
                             since_7d = utcnow() - timedelta(days=7)
-                            past_items = s.scalars(select(ContentItem.text).where(
+                            # When it went out counts, not when it was last edited (switching off "evergreen" on an
+                            # old post is an edit). The same short answer to two different people is not a duplicate.
+                            went_out = func.coalesce(ContentItem.published_at, ContentItem.updated_at)
+                            past_items = s.execute(select(ContentItem.text, ContentItem.reply_to).where(
                                 ContentItem.platform == item["platform"],
                                 ContentItem.status.in_(["published", "publishing"]),
                                 ContentItem.simulated.is_(False),
-                                ContentItem.updated_at >= since_7d,
+                                went_out >= since_7d,
                                 ContentItem.id != item_id,
                             )).all()
-                            for past_text in past_items:
-                                if publishing_policy.content_hash(past_text) == curr_fp:
+                            for past_text, past_reply_to in past_items:
+                                if (past_reply_to or None) == (item.get("reply_to") or None) and \
+                                        publishing_policy.content_hash(past_text) == curr_fp:
                                     return ToolResult(False, "Duplicate post prevented: identical content was published to this platform within the last 7 days.",
                                                       error="duplicate_post")
 
@@ -1789,8 +1810,7 @@ async def publish_item(kernel, social: "Social", settings, item_id: str, *, appr
     except BaseException as exc:  # noqa: BLE001 - includes cancellation/timeout: state must be recorded
         interrupted = isinstance(exc, asyncio.CancelledError)
         reason = "interrupted (cancelled or timed out)" if interrupted else str(exc)[:400]
-        exc_str = str(exc).lower()
-        if "429" in exc_str or "rate limit" in exc_str or "too many requests" in exc_str:
+        if _RATE_LIMITED.search(str(exc)):
             publishing_policy.record_rate_limit(item["platform"], db=kernel.db)
         if posted:  # the first post is public: never retryable as a fresh post
             data = _update(kernel, item_id, status="published", simulated=False, check=check,
@@ -1799,8 +1819,7 @@ async def publish_item(kernel, social: "Social", settings, item_id: str, *, appr
                                 summarize(data), error="partial_publish")
         else:
             _update(kernel, item_id, status="failed",
-                    error=(f"{reason}. No post was confirmed. Retrying the same text is safe; if more than an hour has "
-                           "passed, check your profile first in case the post went out."))
+                    error=f"{reason}. No post was confirmed. {retry_advice(item['platform'])}")
             result = ToolResult(False, f"Publishing failed: {reason}", error="platform_error")
         if interrupted or not isinstance(exc, Exception):
             raise
@@ -1811,6 +1830,10 @@ async def publish_item(kernel, social: "Social", settings, item_id: str, *, appr
     return ToolResult(True, f"Published to {name}: {ref.get('url')}", summarize(data),
                       sources=[{"url": ref["url"], "title": "published post"}] if ref.get("url") else [])
 
+
+
+WAITS_FOR_LATER = {"publishing_policy_violation", "lock_failed"}
+NEEDS_OWNER = {"check_failed", "blocked", "duplicate_post", "changed_after_approval"}
 
 
 async def run_scheduler_once(kernel, social: "Social", settings) -> list[dict[str, Any]]:
@@ -1835,6 +1858,17 @@ async def run_scheduler_once(kernel, social: "Social", settings) -> list[dict[st
             continue
         res = await publish_item(kernel, social, settings, item["id"], approved_fp=item["approved_fp"],
                                  actor="scheduler")
+        if not res.ok and res.error in WAITS_FOR_LATER:
+            # Pacing or a busy lock: it is tried again on the next tick. Written down once, not every tick.
+            if not str(item.get("error") or "").startswith("Waiting: "):
+                _update(kernel, item["id"], error=f"Waiting: {res.summary[:380]}")
+                kernel.obs.audit("scheduler", "social.auto_publish", "waiting", target=item["id"],
+                                 detail={"summary": res.summary[:300]})
+            done.append({"id": item["id"], "outcome": res.error, "summary": res.summary})
+            continue
+        if not res.ok and res.error in NEEDS_OWNER:  # trying again can't help: hand it back to the owner
+            _update(kernel, item["id"], auto_publish=False, approved_fp=None,
+                    error=f"{res.summary[:300]} Fix it and approve it again.")
         kernel.obs.audit("scheduler", "social.auto_publish", "ok" if res.ok else "error", target=item["id"],
                          detail={"summary": res.summary[:300], "simulated": res.simulated})
         done.append({"id": item["id"], "outcome": "published" if res.ok else res.error, "summary": res.summary})

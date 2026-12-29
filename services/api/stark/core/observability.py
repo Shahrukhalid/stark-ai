@@ -41,6 +41,26 @@ def redact(text: str) -> str:
     return text
 
 
+_SECRET_KEY = re.compile(r"(?i)(?:api[_-]?key|token|secret|password)$")
+
+
+def redact_data(value: Any) -> Any:
+    """Scrub credentials from structured data, value by value. (Scrubbing the JSON text instead can cut through an
+    escaped quote and leave text that is no longer JSON.)"""
+    if isinstance(value, str):
+        return redact(value)
+    if isinstance(value, dict):
+        return {redact(str(k)): "[REDACTED]" if isinstance(v, str) and len(v) >= 8 and _SECRET_KEY.search(str(k))
+                else redact_data(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [redact_data(v) for v in value]
+    return value
+
+
+def _plain(value: Any) -> Any:
+    return redact_data(json.loads(json.dumps(value, default=str)))
+
+
 class JsonFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
         base = {
@@ -51,7 +71,7 @@ class JsonFormatter(logging.Formatter):
         }
         extra = getattr(record, "ctx", None)
         if extra:
-            base["ctx"] = json.loads(redact(json.dumps(extra, default=str)))
+            base["ctx"] = _plain(extra)
         if record.exc_info:
             base["exc"] = redact(self.formatException(record.exc_info))
         return json.dumps(base)
@@ -84,7 +104,7 @@ class Observability:
         task_id: str | None = None,
         detail: dict[str, Any] | None = None,
     ) -> None:
-        detail = json.loads(redact(json.dumps(detail or {}, default=str)))
+        detail = _plain(detail or {})
         with self.db.session() as s:
             entry = AuditEntry(actor=actor, action=action, outcome=outcome, target=redact(target)[:2000],
                                task_id=task_id, detail=detail)
@@ -95,8 +115,8 @@ class Observability:
 
     @staticmethod
     def cost(model: str, input_tokens: int, output_tokens: int, provider: str) -> tuple[float, bool]:
-        """STARK AI only calls free models; anything else is recorded as unknown cost."""
-        if model.endswith(":free") or model == "openrouter/free":
+        """Free cloud models and models on this computer cost nothing; anything else is recorded as unknown cost."""
+        if provider == "ollama" or model.endswith(":free") or model == "openrouter/free":
             return 0.0, True
         return 0.0, False
 
@@ -113,7 +133,9 @@ class Observability:
         return cost
 
     def requests_today(self) -> int:
-        """Model calls since 00:00 UTC (OpenRouter's free quota resets then)."""
+        """Model calls since 00:00 UTC (OpenRouter's free quota resets then). Models that
+        run on this computer use no quota, so they are not counted."""
         since = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
         with self.db.session() as s:
-            return int(s.scalar(select(func.count()).select_from(UsageRecord).where(UsageRecord.ts >= since)) or 0)
+            return int(s.scalar(select(func.count()).select_from(UsageRecord).where(
+                UsageRecord.ts >= since, UsageRecord.provider != "ollama")) or 0)

@@ -108,8 +108,8 @@ def build_kernel(settings: Settings, providers: dict[str, ModelProvider] | None 
             a.status, a.decided_by = "expired", "system"
         for c in s.scalars(select(ContentItem).where(ContentItem.status == "publishing")).all():
             c.status = "published" if c.external_id else "failed"
-            c.error = ("interrupted by API restart while publishing. Check the platform; retrying is safe "
-                       "(requests are idempotent).")
+            c.error = "interrupted by API restart while publishing. " + (
+                "The post is live." if c.external_id else social_tools.retry_advice(c.platform))
     return kernel
 
 
@@ -1661,9 +1661,11 @@ def create_app(settings: Settings | None = None, providers: dict[str, ModelProvi
     @app.post("/api/hooks/{automation_id}/{key}")
     async def inbound_hook(automation_id: str, key: str, request: Request, k: Kernel = Depends(kernel)):
         """Called by another app. No API token: the secret key in the address is the password."""
-        raw = await request.body()
-        if len(raw) > 64_000:
-            raise HTTPException(413, "body too large (64 KB max)")
+        raw = b""
+        async for chunk in request.stream():  # stop reading at the limit: anyone can reach this address
+            raw += chunk
+            if len(raw) > 64_000:
+                raise HTTPException(413, "body too large (64 KB max)")
         try:
             body = json.loads(raw or b"{}")
         except ValueError:

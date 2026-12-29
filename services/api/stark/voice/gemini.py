@@ -200,7 +200,7 @@ class GeminiVoice:
                   "return an empty answer.")
         body = {"contents": [{"role": "user", "parts": [
                     {"text": prompt}, {"inline_data": {"mime_type": mime, "data": base64.b64encode(audio).decode()}}]}],
-                "generationConfig": {"temperature": 0, "maxOutputTokens": 512}}  # no runaway repetition
+                "generationConfig": {"temperature": 0, "maxOutputTokens": 1024}}  # no runaway repetition
         for i, stt in enumerate(stts):  # a slow or busy model falls back to the next one
             try:
                 data = await self._send("POST", f"/models/{stt}:generateContent", "understand the recording",

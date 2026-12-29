@@ -100,7 +100,9 @@ class MemoryService:
         digest = _hash(namespace, content)
         expires = utcnow() + timedelta(days=ttl_days) if ttl_days else None
         with self.db.session() as s:
-            existing = s.scalar(select(Memory).where(Memory.namespace == namespace, Memory.content_hash == digest))
+            existing = s.scalar(select(Memory).where(  # another brand's copy is not visible here, so it doesn't count
+                Memory.namespace == namespace, Memory.content_hash == digest,
+                Memory.brand.in_(("", current_brand().get("name", "")))))
             if existing:  # deduplicate: refresh instead of storing twice
                 existing.updated_at = utcnow()
                 existing.expires_at = expires  # a permanent save makes the memory permanent again

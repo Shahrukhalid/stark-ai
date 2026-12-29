@@ -35,6 +35,14 @@ def quiet_now(kernel, now: datetime | None = None) -> bool:
     return start <= t < end if start < end else (t >= start or t < end)
 
 
+def _greeting(now: datetime, urdu: bool = False) -> str:
+    if now.hour < 12:
+        return "صبح بخیر" if urdu else "Good morning"
+    if now.hour < 18:
+        return "السلام علیکم" if urdu else "Good afternoon"
+    return "شام بخیر" if urdu else "Good evening"
+
+
 def summary_text(kernel, now: datetime | None = None, urdu: bool = False) -> str:
     from .core.db import Approval, ContentItem
 
@@ -51,11 +59,11 @@ def summary_text(kernel, now: datetime | None = None, urdu: bool = False) -> str
             ContentItem.status == "failed", ContentItem.created_at >= (day0 - timedelta(days=1)).astimezone(timezone.utc))) or 0
         waiting = s.scalar(select(func.count()).select_from(Approval).where(Approval.status == "pending")) or 0
     health = kernel.db.get_setting("account_health") or {}
-    bad = [a["platform"] for a in health.get("accounts", []) if a.get("status") in ("bad", "warn")]
+    bad = [a["platform"] for a in health.get("accounts", []) if a.get("status") in ("error", "warning")]
     reminders = [r for r in (kernel.db.get_setting("reminders") or [])
                  if datetime.fromisoformat(r["at"]).astimezone(now.tzinfo).date() == now.date()]
     if urdu:
-        parts = [f"صبح بخیر۔ آج {today} پوسٹس شیڈول ہیں، کل {yesterday} پوسٹس شائع ہوئیں۔"]
+        parts = [f"{_greeting(now, urdu=True)}۔ آج {today} پوسٹس شیڈول ہیں، کل {yesterday} پوسٹس شائع ہوئیں۔"]
         if failed:
             parts.append(f"{failed} پوسٹس ناکام ہوئیں۔")
         if waiting:
@@ -65,7 +73,7 @@ def summary_text(kernel, now: datetime | None = None, urdu: bool = False) -> str
         if reminders:
             parts.append(f"آج {len(reminders)} یاد دہانیاں ہیں۔")
         return " ".join(parts)
-    parts = [f"Good morning. {today} post{'s' if today != 1 else ''} scheduled today; "
+    parts = [f"{_greeting(now)}. {today} post{'s' if today != 1 else ''} scheduled today; "
              f"{yesterday} went out yesterday."]
     if failed:
         parts.append(f"{failed} failed and need a look.")

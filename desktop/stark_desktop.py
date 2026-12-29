@@ -28,6 +28,7 @@ DATA_FOLDER = "STARK OS"  # data folder name kept from STARK OS, so settings, lo
 FROZEN = getattr(sys, "frozen", False)
 BUNDLE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 RESTART_CODE = 75
+LOG_LIMIT = 5_000_000    # bytes; the engine log starts over above this
 MAX_CRASHES = 5          # restarts allowed within CRASH_WINDOW before giving up
 CRASH_WINDOW = 300
 INSTANCE_PORT = 47821    # local-only: a second launch asks the running app to come to the front instead
@@ -194,6 +195,7 @@ class Backend:
         self.stopping = False
         self.crashes: list[float] = []
         self.failed = ""
+        self.on_failed = lambda message: None
         self.log = data_dir() / "logs" / "backend.log"
 
     def command(self) -> list[str]:
@@ -201,6 +203,11 @@ class Backend:
 
     def start(self) -> None:
         self.log.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            if self.log.exists() and self.log.stat().st_size > LOG_LIMIT:
+                self.log.replace(self.log.with_suffix(".old.log"))  # one older log is kept; it never fills the disk
+        except OSError:
+            pass
         out = open(self.log, "ab")  # noqa: SIM115 - kept open for the child's lifetime
         flags = 0x08000000 if sys.platform == "win32" else 0  # CREATE_NO_WINDOW: no console window
         self.proc = subprocess.Popen(self.command(), env=backend_env(self.port, self.token), stdout=out,
@@ -235,6 +242,7 @@ class Backend:
                     fh.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} API stopped with code {code}; restarting\n")
                 if len(self.crashes) > MAX_CRASHES:
                     self.failed = f"The STARK AI engine keeps stopping. Details: {self.log}"
+                    self.on_failed(self.failed)
                     return
                 time.sleep(1)
             self.start()
@@ -284,6 +292,7 @@ def run_app() -> None:
                 pass
 
     instance.on_show = show
+    backend.on_failed = lambda message: window.load_html(error_page(message))  # say so instead of a dead window
 
     def summon() -> None:
         """The shortcut from any app: bring STARK AI forward and open the full-screen assistant."""

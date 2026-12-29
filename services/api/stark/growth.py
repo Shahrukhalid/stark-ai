@@ -84,7 +84,7 @@ class Listening:
         self.transport = transport
 
     def _client(self) -> httpx.AsyncClient:
-        return httpx.AsyncClient(timeout=20, transport=self.transport, headers={"User-Agent": "STARK-OS listening"})
+        return httpx.AsyncClient(timeout=20, transport=self.transport, headers={"User-Agent": "STARK-AI listening"})
 
     # -- storage
     def _watch_ids(self, s, only: str | None) -> list[str] | None:
@@ -349,7 +349,6 @@ class Notifier:
         self.transport = transport
         self._notified: set[str] = set()
         self._offset = 0
-        self._last_digest: str | None = None
 
     @property
     def telegram(self) -> bool:
@@ -499,8 +498,8 @@ class Notifier:
     async def maybe_digest(self) -> None:
         now = datetime.now().astimezone()
         key = now.date().isoformat()
-        if now.hour == self.settings.digest_hour and self._last_digest != key:
-            self._last_digest = key
+        if now.hour == self.settings.digest_hour and self.kernel.db.get_setting("last_digest", "") != key:
+            self.kernel.db.set_setting("last_digest", key)  # stored: a restart in that hour sends no second digest
             await self.send(self.digest_text())
 
     async def run(self) -> None:

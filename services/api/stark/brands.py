@@ -10,10 +10,10 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, update
 
 from .core import db as dbm
-from .core.db import Brand, ContentItem, Setting, to_dict, utcnow
+from .core.db import Automation, Brand, Campaign, ContentItem, Setting, Watch, to_dict, utcnow
 
 ACTIVE_KEY = "active_brand"
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -103,8 +103,8 @@ def save(kernel, data: dict[str, Any], brand_id: str | None = None) -> dict[str,
                 setattr(b, k, v)
             b.updated_at = utcnow()
             if old != b.name:  # keep existing content attached to the renamed brand
-                for item in s.scalars(select(ContentItem).where(ContentItem.brand == old)).all():
-                    item.brand = b.name
+                for table in dbm.BRANDED:
+                    s.execute(update(table).where(table.brand == old).values(brand=b.name))
         else:
             b = Brand(**values)
             s.add(b)
@@ -119,6 +119,13 @@ def delete(kernel, brand_id: str) -> bool:
         b = s.get(Brand, brand_id)
         if b is None:
             return False
+        # Its work stays in the history under its name, but nothing keeps running for a brand that is gone.
+        gone = f"Its brand ({b.name}) was deleted."
+        s.execute(update(Automation).where(Automation.brand == b.name, Automation.enabled.is_(True))
+                  .values(enabled=False, paused_reason=gone))
+        s.execute(update(Watch).where(Watch.brand == b.name).values(enabled=False))
+        s.execute(update(Campaign).where(Campaign.brand == b.name, Campaign.paused.is_(False))
+                  .values(paused=True, pause_reason=gone))
         s.delete(b)
         row = s.get(Setting, ACTIVE_KEY)
         if row is not None and row.value == brand_id:

@@ -16,7 +16,7 @@ from pathlib import Path
 from pydantic import BaseModel, Field
 
 from ..core.tool_registry import ApprovalText, Risk, Tool, ToolResult
-from .filesystem import SKIP_DIRS, inside_roots, is_sensitive, rel, resolve_in_roots
+from .filesystem import _files, inside_roots, is_sensitive, rel, resolve_in_roots
 
 SECRET_RULES = [
     ("OpenRouter API key", re.compile(r"sk-or-v1-[0-9a-fA-F]{32,}"), "critical"),
@@ -91,9 +91,7 @@ class SecurityAudit(Tool):
                        for pat in ignore_patterns if not pat.startswith("!"))
 
         scanned = 0
-        for p in base.rglob("*"):
-            if any(part in SKIP_DIRS for part in p.relative_to(base).parts):
-                continue
+        for p in _files(base):
             if p.is_symlink() or not p.is_file() or not inside_roots(p, roots):
                 continue
             scanned += 1

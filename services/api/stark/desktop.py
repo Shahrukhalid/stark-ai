@@ -9,6 +9,7 @@ from __future__ import annotations
 import hmac
 import json
 import os
+import re
 import platform
 import shutil
 import sys
@@ -174,7 +175,9 @@ def _short(exc: Exception) -> str:
         return "timed out"
     if isinstance(exc, httpx.ConnectError):
         return "connection failed"
-    if isinstance(exc, ValueError):
+    if isinstance(exc, httpx.InvalidURL):
+        return "that is not a valid address"
+    if isinstance(exc, (ValueError, KeyError, AttributeError, TypeError)):
         return "unexpected answer"
     return "network error"
 
@@ -182,7 +185,7 @@ def _short(exc: Exception) -> str:
 def test_ai(api_key: str, base_url: str, timeout: float = 15.0) -> dict[str, Any]:
     """Lists the provider's models with the key: proves the key works and discovers what is available."""
     base = (base_url or "https://openrouter.ai/api/v1").rstrip("/")
-    if not base.startswith("https://") and not base.startswith("http://127.0.0.1") and not base.startswith("http://localhost"):
+    if not re.match(r"https://[^/\s]+|http://(?:127\.0\.0\.1|localhost)(?::\d+)?(?:/|$)", base):
         return {"ok": False, "message": "The provider address must start with https://"}
     try:
         r = httpx.get(f"{base}/models", headers={"authorization": f"Bearer {api_key}"}, timeout=timeout)
@@ -197,7 +200,7 @@ def test_ai(api_key: str, base_url: str, timeout: float = 15.0) -> dict[str, Any
         free = [m for m in models if m.endswith(":free")]
         return {"ok": True, "models": len(models), "free_models": len(free), "examples": (free or models)[:5],
                 "message": f"Connected: {len(models)} models available ({len(free)} free)."}
-    except (httpx.HTTPError, ValueError) as exc:
+    except (httpx.HTTPError, httpx.InvalidURL, ValueError, AttributeError, TypeError) as exc:
         return {"ok": False, "message": f"Could not reach the provider ({_short(exc)})."}
 
 
@@ -256,7 +259,7 @@ def test_social(platform_id: str, v: dict[str, str], timeout: float = 15.0) -> d
             if ok and platform_id == "discord":  # a GET returns the webhook's details without posting
                 ok = all(httpx.get(u, timeout=timeout).status_code == 200 for u in urls)
             return {"ok": ok, "message": "Webhook looks right." if ok else "That is not a valid webhook address."}
-    except (httpx.HTTPError, ValueError, KeyError) as exc:
+    except (httpx.HTTPError, httpx.InvalidURL, ValueError, KeyError, AttributeError, TypeError) as exc:
         return {"ok": False, "message": f"Could not check ({_short(exc)})."}
     return {"ok": False, "message": "This platform has no connection test."}
 
@@ -338,11 +341,11 @@ class Updater:
     def _run(self, asset: dict[str, Any], dest_dir: Path, open_file: bool) -> None:
         import hashlib
 
-        dest_dir.mkdir(parents=True, exist_ok=True)
         final = dest_dir / asset["name"]
         part = final.with_name(final.name + ".part")
         h = hashlib.sha256()
         try:
+            dest_dir.mkdir(parents=True, exist_ok=True)
             with httpx.stream("GET", asset["url"], follow_redirects=True, timeout=60) as r:
                 r.raise_for_status()
                 self.state["total"] = int(r.headers.get("content-length") or self.state["total"] or 0)
@@ -359,7 +362,10 @@ class Updater:
             if open_file:
                 open_installer(final)
         except (httpx.HTTPError, OSError, ValueError) as exc:
-            part.unlink(missing_ok=True)
+            try:
+                part.unlink(missing_ok=True)
+            except OSError:  # no such folder, or no permission
+                pass
             self.state.update(status="error", error=("the download does not match the release checksum; nothing was installed"
                                                    if isinstance(exc, ValueError) else _short(exc)))
 
@@ -387,13 +393,21 @@ def diagnostics() -> dict[str, Any]:
         checks.append({"name": "Data folder is writable", "ok": True, "detail": str(d)})
     except OSError:
         checks.append({"name": "Data folder is writable", "ok": False,
-                       "detail": "STARK OS cannot write to its data folder. Check its permissions and free space."})
+                       "detail": "STARK AI cannot write to its data folder. Check its permissions and free space."})
     sp = _secrets_path()
     checks.append({"name": "Legacy credential file removed", "ok": not sp.exists(),
                    "detail": str(sp)})
     free = shutil.disk_usage(d if d.exists() else Path.home()).free
     checks.append({"name": "Free disk space", "ok": free > 500_000_000, "detail": f"{free // 1_000_000} MB"})
-    checks.append({"name": "AI key saved", "ok": bool(get_secret("OPENROUTER_API_KEY")), "detail": ""})
+    plain = load_plain()
+    if plain.get("STARK_DEFAULT_PROVIDER") == "ollama":
+        checks.append({"name": "Local AI chosen", "ok": bool(plain.get("STARK_OLLAMA_MODEL")),
+                       "detail": plain.get("STARK_OLLAMA_MODEL", "")})
+    else:
+        try:
+            checks.append({"name": "AI key saved", "ok": bool(get_secret("OPENROUTER_API_KEY")), "detail": ""})
+        except CredentialStoreError as exc:  # diagnostics must work exactly when something is wrong
+            checks.append({"name": "Saved keys can be read", "ok": False, "detail": str(exc)[:300]})
     from .video import status as video_status
 
     v = video_status()

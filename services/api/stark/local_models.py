@@ -13,8 +13,14 @@ from .providers.base import ProviderError
 from .providers.ollama import OllamaProvider
 
 
+MAX_PULL_S = 12 * 3600  # a 16 GB model on a slow connection takes hours
+
+
 def model_name(value: str) -> str:
-    if not re.fullmatch(r'[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)?(?::[A-Za-z0-9._-]+)?', value) or 'cloud' in value.lower():
+    # Model names may contain dots (llama3.2, qwen2.5-coder); the part before a slash may not, or it would be a
+    # registry host name.
+    if not re.fullmatch(r'(?:[A-Za-z0-9_-]+/)?[A-Za-z0-9_-][A-Za-z0-9._-]*(?::[A-Za-z0-9._-]+)?', value) \
+            or 'cloud' in value.lower():
         raise ValueError('Use a local Ollama model name, without a registry hostname or cloud tag')
     return value
 
@@ -78,7 +84,7 @@ class LocalModels:
         totals = {}
         completed = {}
         try:
-            async with asyncio.timeout(1800):
+            async with asyncio.timeout(MAX_PULL_S):  # a stalled transfer stops much earlier (read timeout)
                 async with provider._client() as client:
                     async with client.stream('POST', provider.root + '/api/pull', json={'model': body.model, 'stream': True}) as response:
                         if response.status_code != 200:
@@ -87,8 +93,6 @@ class LocalModels:
                         count = 0
                         async for chunk in response.aiter_bytes():
                             pending.extend(chunk)
-                            if len(pending) > 65536:
-                                raise ProviderError('Invalid model progress response')
                             while b'\n' in pending:
                                 line, _, rest = pending.partition(b'\n')
                                 pending = bytearray(rest)
@@ -115,6 +119,8 @@ class LocalModels:
                                     job.update(total=sum(totals.values()), completed=sum(completed.values()))
                                 if event.get('status') == 'success':
                                     job['status'] = 'verifying'
+                            if len(pending) > 65536:  # one progress line this long is not a progress line
+                                raise ProviderError('Invalid model progress response')
                         if pending.strip() or job['status'] != 'verifying':
                             raise ProviderError('Model download ended before verified success')
                 await provider.inspect_model(body.model)

@@ -15,6 +15,7 @@ from sqlalchemy import select
 from ..core.db import ContentItem, utcnow
 from ..core.tool_registry import Risk, Tool, ToolResult
 from .. import publishing_policy
+from .social import PLATFORMS
 
 
 class MediaDownloadInput(BaseModel):
@@ -36,7 +37,8 @@ class MediaDownloadTool(Tool):
         if not hasattr(ctx.kernel, "media_downloader"):
             return ToolResult(False, "Media downloader engine not initialized on kernel.", error="engine_unavailable")
         try:
-            job = ctx.kernel.media_downloader.start_download(
+            job = await asyncio.to_thread(  # looks the address up first: never on the event loop
+                ctx.kernel.media_downloader.start_download,
                 url=args.url,
                 resolution=args.resolution,
                 audio_only=args.audio_only,
@@ -157,7 +159,7 @@ class PublishingHealthTool(Tool):
     async def run(self, args: PublishingHealthInput, ctx) -> ToolResult:
         publishing_policy.sync_cooldowns_from_db(ctx.kernel.db)
         platforms_to_check = (
-            list(publishing_policy.POLICIES.keys())
+            list(PLATFORMS)
             if args.platform.lower() == "all"
             else [args.platform.lower()]
         )
@@ -171,6 +173,7 @@ class PublishingHealthTool(Tool):
                 rows = s.scalars(select(ContentItem.published_at).where(
                     ContentItem.platform == plat,
                     ContentItem.status == "published",
+                    ContentItem.simulated.is_(False),  # a simulation uses none of the platform's quota
                     ContentItem.published_at >= since_24h,
                 )).all()
                 recent_ts = [r.timestamp() for r in rows if r is not None]
