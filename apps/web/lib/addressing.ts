@@ -12,9 +12,16 @@ export const ALIASES: Record<string, string[]> = {
   u: ["u"],
 };
 
-const PREFIX = /^\s*(?:hey|ok|okay|hi|yo|ارے|سنو)?\s*[,،]?\s*/i;
+const PREFIX = /^\s*((?:hey|ok|okay|hi|yo|ارے|سنو)(?=[\s,،]|$))?\s*[,،]?\s*/i;
+// "Friday" and "Vision" are ordinary words too: followed by one of these (and with no greeting) they are not a name.
+const ORDINARY: Record<string, string[]> = {
+  friday: ["morning", "afternoon", "evening", "night", "post", "posts", "recap", "sale", "is", "was", "at", "and",
+    "or", "to", "deal", "deals", "special", "vibes", "mood"],
+  vision: ["board", "boards", "statement", "statements", "is", "was", "and", "or", "for", "of", "test", "care"],
+};
 
 export function parseAddress(text: string): { agent: string | null; rest: string } {
+  const greeted = Boolean(PREFIX.exec(text)?.[1]);
   const stripped = text.replace(PREFIX, "");
   const lower = stripped.toLowerCase();
   let best: { agent: string; len: number } | null = null;
@@ -22,7 +29,9 @@ export function parseAddress(text: string): { agent: string | null; rest: string
     for (const name of names) {
       if (!lower.startsWith(name)) continue;
       const rest = stripped.slice(name.length);
-      if (rest && /^[\p{L}\p{N}]/u.test(rest)) continue;
+      if (rest && /^(?:[\p{L}\p{N}]|['’][\p{L}\p{N}])/u.test(rest)) continue; // "Friday's post" talks about a day
+      const word = /^\s+([\p{L}\p{N}_]+)/u.exec(rest)?.[1].toLowerCase();
+      if (!greeted && word && ORDINARY[agent]?.includes(word)) continue;
       if (agent === "u" && !/^\s*[,:]/.test(rest)) continue;
       if (!best || name.length > best.len) best = { agent, len: name.length };
     }

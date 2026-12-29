@@ -423,6 +423,10 @@ class Campaign(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+# Rows that carry a brand's name: a renamed brand keeps all of them.
+BRANDED = (Task, Memory, ContentItem, Automation, Snippet, Watch, Campaign)
+
+
 class ResearchItem(Base):
     """A story Autopilot found for a campaign (RSS, Hacker News, Reddit, web search)."""
 

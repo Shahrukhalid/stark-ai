@@ -524,6 +524,14 @@ def ytdlp_available() -> bool:
     return yt_dlp is not None or shutil.which("yt-dlp") is not None
 
 
+def _public(job: dict[str, Any]) -> dict[str, Any]:
+    """A job as plain JSON data, without the bookkeeping of files on this computer."""
+    return {k: v for k, v in job.items() if k not in INTERNAL}
+
+
+INTERNAL = {"abort", "active_files", "active_temp_files", "completed_files"}
+
+
 # ------------------------------------------------------------------ MediaDownloader Engine
 class MediaDownloader:
     """Manages background download tasks with persistent state, queue concurrency, and cancellation."""
@@ -579,6 +587,7 @@ class MediaDownloader:
                         "error": r.error,
                         "resolution": r.resolution,
                         "audio_only": r.audio_only,
+                        "custom_name": r.custom_name,
                         "is_playlist": r.is_playlist,
                         "playlist_count": r.playlist_count,
                         "playlist_index": r.playlist_index,
@@ -657,7 +666,7 @@ class MediaDownloader:
     def list_jobs(self) -> list[dict[str, Any]]:
         with self._lock:
             jobs = sorted(self.jobs.values(), key=lambda j: j.get("created", 0), reverse=True)[:50]
-            return [{k: (list(v) if isinstance(v, set) else v) for k, v in j.items() if k != "abort"} for j in jobs]
+            return [_public(j) for j in jobs]
 
     def _new_job(self, url: str, **kw: Any) -> dict[str, Any]:
         job_id = uuid.uuid4().hex[:10]
@@ -804,7 +813,7 @@ class MediaDownloader:
             "socket_timeout": 20,
         }
         if self.ffmpeg_exe and os.path.exists(self.ffmpeg_exe):
-            opts["ffmpeg_location"] = os.path.dirname(self.ffmpeg_exe)
+            opts["ffmpeg_location"] = os.path.abspath(self.ffmpeg_exe)
         validate_proxy_settings(opts)
         try:
             with ssrf_socket_guard():
@@ -862,7 +871,7 @@ class MediaDownloader:
             audio_only=audio_only,
             custom_name=custom_name,
         )
-        return {k: v for k, v in job.items() if k != "abort"}
+        return _public(job)
 
     def _process_queue_loop(self) -> None:
         """Background worker thread that respects concurrency limits and dispatches queued downloads."""
@@ -938,9 +947,8 @@ class MediaDownloader:
             "external_downloader_args": None,
         }
         if self.ffmpeg_exe and os.path.exists(self.ffmpeg_exe):
-            ffmpeg_dir = os.path.dirname(os.path.abspath(self.ffmpeg_exe))
-            if os.path.isdir(ffmpeg_dir):
-                ydl_opts["ffmpeg_location"] = ffmpeg_dir
+            # The file itself, not its folder: the bundled program is not called plain "ffmpeg".
+            ydl_opts["ffmpeg_location"] = os.path.abspath(self.ffmpeg_exe)
 
         if audio_only:
             ydl_opts["format"] = "bestaudio/best"
@@ -1103,6 +1111,10 @@ class MediaDownloader:
                         job.setdefault("completed_files", set()).add(p_res)
                         job.setdefault("active_temp_files", set()).discard(p_res)
                         job.setdefault("active_files", set()).add(p_res)
+
+                # Picture and sound arrive as separate files that are removed once joined (or turned into MP3):
+                # only what is still there counts.
+                downloaded_files = [f for f in downloaded_files if (self.folder / f).is_file()]
 
                 # Verify all expected files exist and have non-zero size
                 if not downloaded_files:

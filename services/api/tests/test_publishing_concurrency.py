@@ -9,6 +9,7 @@ import sys
 import pytest
 import httpx
 
+from stark.tools import social as st
 from stark.config import Settings
 from stark.core.db import Database, ContentItem
 from stark.core.runtime import ToolContext
@@ -247,7 +248,7 @@ async def test_crash_recovery_on_startup(tmp_path: Path):
 
         assert recovered_2.status == "failed"
         assert "interrupted by API restart while publishing" in (recovered_2.error or "")
-        assert "retrying is safe" in (recovered_2.error or "")
+        assert recovered_2.error.endswith(st.retry_advice(recovered_2.platform))
 
 
 @pytest.mark.asyncio

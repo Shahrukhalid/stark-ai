@@ -109,10 +109,15 @@ class TelegramChannelAdapter(_Base):
         first: dict[str, Any] | None = None
         async with self._client() as client:
             for n, part in enumerate(_parts(item)):
-                if n == 0 and attachments and len(part) <= 1024:
+                if n == 0 and attachments:
                     meta, data = attachments[0]
-                    r = await client.post(f"{api}/sendPhoto", data={"chat_id": chat, "caption": part},
+                    fits = len(part) <= 1024  # Telegram's caption limit: a longer text follows the picture
+                    r = await client.post(f"{api}/sendPhoto", data={"chat_id": chat, **({"caption": part} if fits else {})},
                                           files={"photo": (meta["file"].rsplit("/", 1)[-1], data, meta["mime"])})
+                    if not fits and r.status_code == 200 and r.json().get("ok"):
+                        sent = f"{chat}:{r.json()['result']['message_id']}"
+                        on_part(0, {"external_id": sent, "url": None})  # the picture is public from here on
+                        r = await client.post(f"{api}/sendMessage", json={"chat_id": chat, "text": part})
                 else:
                     r = await client.post(f"{api}/sendMessage", json={"chat_id": chat, "text": part})
                 body = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
@@ -452,10 +457,12 @@ class InstagramAdapter(_Base):
                 if r.status_code != 200:
                     raise AdapterError(f"Instagram refused the image ({r.status_code}): {_meta_error(r)}")
                 container = r.json()["id"]
+            unknown = 0
             for _ in range(200):  # Instagram processes the media before it can be published
                 st = await client.get(f"{IG}/{container}", params=self._p(fields="status_code"))
                 code = st.json().get("status_code") if st.status_code == 200 else None
-                if code in (None, "FINISHED", "PUBLISHED"):
+                unknown = unknown + 1 if code is None else 0
+                if code in ("FINISHED", "PUBLISHED") or unknown >= 3:  # one failed status check is not an answer
                     break
                 if code in ("ERROR", "EXPIRED"):
                     raise AdapterError(f"Instagram could not process the media ({code})")

@@ -32,11 +32,19 @@ MAC = sys.platform == "darwin"
 WIN = os.name == "nt"
 APP_NAME = re.compile(r"^[\w .&+'()-]{1,60}$")
 REMINDERS = "reminders"
+# Opening one of these runs it: an agent could write a script and then "open" it.
+RUNS_CODE = {".app", ".bat", ".cmd", ".com", ".command", ".cpl", ".desktop", ".dmg", ".exe", ".hta", ".jar", ".js", ".jse",
+             ".lnk", ".msi", ".pif", ".pkg", ".ps1", ".py", ".pyw", ".reg", ".scpt", ".scr", ".sh", ".terminal", ".tool",
+             ".vbe", ".vbs", ".webloc", ".workflow", ".wsf", ".wsh", ".url", ".inetloc", ".fileloc", ".applescript"}
 
 
 def _run(cmd: list[str], timeout: float = 5, text_in: str | None = None) -> str:
     try:
-        r = subprocess.run(cmd, input=text_in, capture_output=True, text=True, timeout=timeout, check=False)
+        # UTF-8 both ways (Urdu, emoji): apps opened from the desktop have no language set, and Windows would use
+        # its old code page. No console window flashes up on Windows.
+        r = subprocess.run(cmd, input=text_in, capture_output=True, encoding="utf-8", errors="replace", timeout=timeout,
+                           check=False, env={**os.environ, "LC_CTYPE": "UTF-8"} if MAC else None,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except (OSError, subprocess.SubprocessError):
         return ""
     return r.stdout.strip()
@@ -181,6 +189,9 @@ class Open(_DesktopTool):
                 return ToolResult(False, str(exc))
             if not path.exists():
                 return ToolResult(False, "file not found in the workspace")
+            if path.suffix.lower() in RUNS_CODE:
+                return ToolResult(False, "that file is a program or script; opening it would run it. Open it yourself "
+                                         "if you trust it.", error="runs_code")
             target = str(path)
             shown = rel(path, ctx.settings.workspace_roots)
         else:
@@ -296,7 +307,8 @@ class ClipRead(_DesktopTool):
         if MAC:
             text = await asyncio.to_thread(_run, ["pbpaste"])
         elif WIN:
-            text = await asyncio.to_thread(_run, ["powershell", "-NoProfile", "-Command", "Get-Clipboard -Raw"])
+            text = await asyncio.to_thread(_run, ["powershell", "-NoProfile", "-Command",
+                                                  "[Console]::OutputEncoding=[Text.Encoding]::UTF8;Get-Clipboard -Raw"], 8)
         else:
             return ToolResult(False, "clipboard not supported here")
         return ToolResult(True, f"{len(text)} characters", {"text": text[:8000]})
@@ -320,7 +332,9 @@ class ClipWrite(_DesktopTool):
         if MAC:
             await asyncio.to_thread(_run, ["pbcopy"], 5, args.text)
         elif WIN:
-            await asyncio.to_thread(_run, ["powershell", "-NoProfile", "-Command", "$input | Set-Clipboard"], 8, args.text)
+            await asyncio.to_thread(_run, ["powershell", "-NoProfile", "-Command",
+                                           "[Console]::InputEncoding=[Text.UTF8Encoding]::new($false);"
+                                           "Set-Clipboard -Value ([Console]::In.ReadToEnd())"], 8, args.text)
         else:
             return ToolResult(False, "clipboard not supported here")
         return ToolResult(True, "copied to the clipboard")

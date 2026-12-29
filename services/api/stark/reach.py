@@ -155,7 +155,10 @@ async def check_feeds(kernel, social, settings, fetch) -> dict[str, Any]:
                     made.append(d["id"])
                 except hub.HubError as exc:
                     errors.append(str(exc))
-    kernel.db.set_setting(FEEDS_KEY, feeds)
+    # The checks took a while: keep feeds that were added, changed or removed in Settings meanwhile.
+    checked = {f["url"]: f for f in feeds}
+    kernel.db.set_setting(FEEDS_KEY, [{**f, "seen": checked[f["url"]]["seen"], "primed": checked[f["url"]]["primed"]}
+                                      if f["url"] in checked else f for f in get_feeds(kernel)])
     return {"drafts": made, "errors": errors}
 
 
@@ -243,4 +246,4 @@ def save_upload(settings, data: bytes, name_hint: str = "card") -> dict[str, Any
 async def fetch_feed_items(kernel, url: str) -> list[dict[str, Any]]:
     """Own-feed fetch through Autopilot's SSRF-safe reader (private addresses refused, redirects re-checked)."""
     async with httpx.AsyncClient(timeout=20) as client:
-        return await kernel.autopilot.rss(client, url)
+        return await kernel.autopilot.research.rss(client, url)

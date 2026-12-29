@@ -230,6 +230,8 @@ def webhook_payload(ev: dict[str, Any]) -> dict[str, Any] | None:
             return None
         name = {"draft": "post.drafted", "scheduled": "post.scheduled", "published": "post.published",
                 "failed": "post.failed"}[status]
+        if d.get("prev_status") == status:
+            return None  # an edit, not a new state: "published" is announced once per post
         data = {k: d.get(k) for k in ("id", "platform", "kind", "text", "campaign", "scheduled_for", "external_url",
                                        "simulated", "created_by", "brand")}
     elif t == "listening.hit":
@@ -257,7 +259,6 @@ class Webhooks:
         self.kernel = kernel
         self.settings = settings
         self.transport = transport
-        self._seen: set[tuple[str, str]] = set()
 
     @property
     def urls(self) -> list[str]:
@@ -270,14 +271,7 @@ class Webhooks:
                            "approval.needed", "autopilot.alert", "account.unhealthy", "automation.paused", "estop"]}
 
     def payload_for(self, ev: dict[str, Any]) -> dict[str, Any] | None:
-        p = webhook_payload(ev)
-        if p is None:
-            return None
-        key = (p["event"], str(p["data"].get("id") or json.dumps(p["data"], sort_keys=True, default=str)))
-        if key in self._seen:  # one call per post per state, even though the queue publishes many updates
-            return None
-        self._seen.add(key)
-        return p
+        return webhook_payload(ev)
 
     async def send(self, payload: dict[str, Any]) -> int:
         body = json.dumps(payload, default=str).encode()

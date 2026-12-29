@@ -81,7 +81,8 @@ async def test_webhooks_send_signed_events_once_per_state(settings):
                                                         "text": "hi", "external_url": "https://bsky.app/x"}}
     p = w.payload_for(ev)
     assert p["event"] == "post.published" and p["data"]["external_url"] == "https://bsky.app/x"
-    assert w.payload_for(ev) is None and w.payload_for({"type": "task.thought", "data": {}}) is None
+    edited = {**ev, "data": {**ev["data"], "prev_status": "published"}}  # e.g. marked evergreen: not published again
+    assert w.payload_for(edited) is None and w.payload_for({"type": "task.thought", "data": {}}) is None
     assert await w.send(p) == 1
     body = got[0].content
     assert got[0].headers["x-stark-signature"] == hub.sign("s3cret", body) and json.loads(body)["event"] == "post.published"

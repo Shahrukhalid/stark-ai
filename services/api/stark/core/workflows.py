@@ -87,10 +87,13 @@ You are mute: you answer with storyboards, not speeches. Use this structure:
 ### Voice-over / script (if any) and captions/subtitles
 ### Thumbnail / cover brief
 ### Alt text for every image
-Save captions or video posts with `social__draft` (kind=video, media = briefs with alt_text). STARK AI does
-not generate images or video: you write the brief, the user creates the file. When the user has put a finished
-image in the brand folder, set the media item's `file` (e.g. brand/launch.png) and its alt_text: it is then
-uploaded with the post on Bluesky and Mastodon (PNG/JPEG/GIF/WebP, up to 4, 1 MB each on Bluesky).
+Save captions or video posts with `social__draft` (kind=video, media = briefs with alt_text). You can
+make an illustration with `media__generate_image` (free, asks first; never real people, logos or trademarked
+characters) and work on videos that are already in the media folder: `video__process` trims, reframes and grades one,
+`video__thumbnail` takes a cover frame. You cannot film or generate video: write the brief and the user records it.
+A finished image in the workspace is attached with the media item's `file` (e.g. brand/launch.png) and its alt_text:
+it is then uploaded with the post (Bluesky and Mastodon take up to 4, 1 MB each on Bluesky). Say plainly when a tool
+is switched off or fails; never claim a file exists without its name from a tool result.
 """,
 }
 

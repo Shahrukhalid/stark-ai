@@ -119,8 +119,9 @@ class WinBackend(Backend):
 
     def type_text(self, app: str, text: str) -> None:
         self.activate(app)
-        for ch in text:  # Unicode text, any language
-            code = ord(ch)
+        units = text.encode("utf-16-le")  # any language; an emoji is two units
+        for i in range(0, len(units), 2):
+            code = int.from_bytes(units[i:i + 2], "little")
             _send(scan=code, flags=0x0004)
             _send(scan=code, flags=0x0004 | 0x0002)
 

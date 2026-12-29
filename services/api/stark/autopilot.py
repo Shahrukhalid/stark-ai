@@ -77,6 +77,7 @@ SENSITIVE = re.compile(
     r"suicide|self-harm|overdose|abuse\w*|assault\w*|hostage\w*|massacre|genocide|pandemic|outbreak|epidemic|"
     r"election\w*|ballot\w*|layoff\w*|laid off|plane crash|crash victims|missing person)(?!\w)", re.I)
 BARE_DOMAIN_RE = re.compile(r"(?<![@\w.])(?:[a-z0-9-]+\.)+[a-z]{2,24}(?:/[^\s]*)?(?![\w.])", re.I)
+NOT_A_DOMAIN = re.compile(r"\.(?:js|jsx|ts|tsx|php|css|html|json|txt|csv|pdf|exe|yml|yaml)$", re.I)  # Node.js, notes.txt
 NUMBER_RE = re.compile(r"(?<![\w.])\d[\d,]*(?:\.\d+)?%?")
 
 
@@ -86,7 +87,7 @@ class AutopilotError(RuntimeError):
 
 # ------------------------------------------------------------------ text helpers
 def words(text: str) -> list[str]:
-    return [w for w in re.findall(r"[a-z0-9][a-z0-9+#\-]*[a-z0-9+#]|[a-z0-9]", (text or "").lower())]
+    return [w for w in re.findall(r"[^\W_](?:[\w+#\-]*[\w+#])?", (text or "").lower())]  # any script
 
 
 def content_words(text: str) -> set[str]:
@@ -122,7 +123,7 @@ def url_hash(url: str) -> str:
 
 
 def hashtag(phrase: str) -> str | None:
-    parts = re.findall(r"[A-Za-z0-9]+", phrase)
+    parts = re.findall(r"[^\W_]+", phrase)
     if not parts:
         return None
     tag = "".join(p if p.isupper() and len(p) <= 5 else p[:1].upper() + p[1:] for p in parts)
@@ -444,7 +445,7 @@ def quality_gate(platform: str, text: str, *, source_url: str | None, source_tex
     for u in (text[a:b] for a, b in social_tools.find_urls(text)):
         if source_url and u.rstrip("/") != source_url.rstrip("/"):
             add("review", "extra_link", f"Contains a link that is not the source: {u}")
-    bare = BARE_DOMAIN_RE.findall(body)
+    bare = [d for d in BARE_DOMAIN_RE.findall(body) if not NOT_A_DOMAIN.search(d)]
     if bare:
         add("review", "web_address", f"Mentions a web address that is not the source: {', '.join(bare[:3])}")
     if social_tools.MENTION_RE.search(body):

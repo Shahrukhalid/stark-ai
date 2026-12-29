@@ -52,6 +52,7 @@ class LiveSession:
         self.player = None
         self.talking = False
         self.model = ""
+        self._calls: set[asyncio.Task] = set()
 
     @property
     def open(self) -> bool:
@@ -95,7 +96,11 @@ class LiveSession:
                                                                "mimeType": "audio/pcm;rate=16000"}}})
                 asyncio.run_coroutine_threadsafe(self.ws.send(msg), loop)
 
-            await asyncio.to_thread(self.audio.stream, chunk)
+            try:
+                await asyncio.to_thread(self.audio.stream, chunk)
+            except Exception:
+                self.talking = False  # the microphone did not open: the button must work again next time
+                raise
         elif not down and self.talking:
             self.talking = False
             self.audio.cancel()
@@ -115,6 +120,8 @@ class LiveSession:
                 out = f"It did not finish ({status})."
         except RuntimeError as exc:  # e.g. the emergency stop is engaged
             out = str(exc)
+        if self.ws is None:
+            return  # the session ended while the assistant was working; the answer is in the conversation
         await self.ws.send(json.dumps({"toolResponse": {"functionResponses": [
             {"id": call.get("id"), "name": "ask_stark", "response": {"output": out[:6000]}}]}}))
 
@@ -123,7 +130,9 @@ class LiveSession:
             async for raw in self.ws:
                 msg = json.loads(raw)
                 for call in (msg.get("toolCall") or {}).get("functionCalls") or []:
-                    asyncio.create_task(self._ask(call))
+                    job = asyncio.create_task(self._ask(call))
+                    self._calls.add(job)  # a task nobody holds can vanish half-way
+                    job.add_done_callback(self._calls.discard)
                 sc = msg.get("serverContent") or {}
                 for kind, role in (("inputTranscription", "user"), ("outputTranscription", "assistant")):
                     text = (sc.get(kind) or {}).get("text")
