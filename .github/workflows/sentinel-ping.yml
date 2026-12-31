@@ -2,7 +2,7 @@
 # (GitHub often starts scheduled runs hours late). It only starts the bot's own workflow; nothing here runs code
 # from this repository. Needs the secret SENTINEL_DISPATCH_TOKEN (a fine-grained token limited to the bot's
 # repository with Actions: read and write); without it this does nothing and the bot answers on its schedule.
-name: Sentinel ping
+name: Nexonic Sentinel ping
 
 on:
   issues:
